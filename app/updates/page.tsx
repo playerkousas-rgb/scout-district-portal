@@ -5,6 +5,13 @@ export default function UpdatesPage() {
       <h1 className="page-title">📢 更新 / 下載</h1>
       <p className="page-sub">平台版本與後台程式碼下載。Apps Script 只有在區方完成備份、設定及驗收後才由區方自行部署。</p>
       <div className="info-card">
+        <h3>v4.38.1 — 委任書日期、到期日及排序</h3>
+        <p>姓名、旅團／區、職銜、委任日期、到期日及號碼獨立成欄。日期按香港曆日顯示，預設區職位先、按旅號數值排序，可按到期日排序及旅團篩選。</p>
+        <p>職位代碼有 P 為兩年、無 P 為四年，取到期月份最後一日；舊資料明確到期日優先。已過期移出預設待辦及公開名單，但保留管理端歷史。到期當日仍有效。</p>
+        <p>更新 GS 後執行 setupSheets()，只在 Warrants 尾部補 expiryDate 欄，不移動或清空舊資料。手動貼入舊紀錄後，可於管理頁補齊空白 ID、狀態及到期日；不覆寫已有交收資料。然後更新 Web App 部署及前端，原收信觸發器保留。</p>
+        <a className="btn-sm" href="/downloads/Code.gs.txt" download="Code.gs.txt">下載完整 Code.gs v4.38.1</a>
+      </div>
+      <div className="info-card">
         <h3>v4.38.0 — 委任書電郵登記及交收</h3>
         <p>由指定寄件人的 Word .docx 附件自動登記、分類及去重。管理頁可搜尋待領取／待頒發名單，輸入領取人並 Tick 完成，自動記錄香港時間及經手者。</p>
         <p>升級：備份後更新完整 Code.gs，執行 setupSheets()，確認 committee 職員編輯權限，再以 skwddbs 帳戶執行 installWarrantMailTrigger() 授權及安裝每10分鐘收信。最後更新 Web App 部署。圖片式 Word／PDF 不會 OCR；格式不符會記錄錯誤。尚需以實際 Word 電郵完成驗收。</p>

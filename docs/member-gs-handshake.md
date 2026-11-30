@@ -451,3 +451,5 @@ member-portal 需將 `listDistrictTroops` 加入自己的 server-side proxy GET 
 新增 `listPublicWarrants`（GET、既有 API key）。只回未完成名單白名單欄位，不公開領取人等內部資料。
 完整 schema、狀態及接駁注意：[`warrant-mail-setup.md`](warrant-mail-setup.md#公開合約服務平台-agent)。
 服務平台須自行新增 proxy 白名單與完整名單／搜尋 UI；本次沒有修改 member-portal repository。
+
+GS 4.38.1：`listPublicWarrants` 每筆另有 `expiryDate: YYYY-MM-DD`，日期欄一律香港曆日字串；到期翌日不再回傳該筆。公開名單不包含缺 ID／無法確定到期日／狀態不符的待核對記錄。完整名冊及交收資訊仍只限管理 API。

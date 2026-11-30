@@ -57,3 +57,38 @@ GS GET action `listPublicWarrants`，沿用既有伺服器端 API Key／district
 
 `node scripts/test-warrants-gs.js`、`npx tsc --noEmit`、`npm run build`。
 測試用假姓名，不包含真實個人資料或 Word 附件。Node stub 不等同實際 Gmail 授權／Apps Script Utilities.unzip／XmlService 生產驗證。
+
+## 4.38.1 日期及手動貼入欄位
+
+更新完整 GS → `setupSheets()` → 更新 Web App 部署及前端。原觸發器不需要重裝，不會清空現有記錄。
+`expiryDate` 只追加在最後（N 欄），不移動既有欄位。若你的表已自行加欄，以首列英文欄名為準。
+
+| 欄 | 欄名 | 手動貼入說明 |
+|---|---|---|
+| A | id | 唯一值；可留空，貼完按管理頁「貼入資料後補齊空白欄位」產生 |
+| B | name | 姓名，必填 |
+| C | position | 職銜，必填 |
+| D | troop | 旅團或筲箕灣區（區職位）；建議必填，供篩選／排序 |
+| E | appointmentDate | 委任日期，YYYY-MM-DD；未知可留空，有原到期日即可保留 |
+| F | number | 完整委任書號碼，必填且不能重複 |
+| G | status | collection 待領取、presentation 待頒發、completed 已完成。留空補齊時按號碼分類；已有領取人／完成時間／經手人則保守視為 completed |
+| H | receivedAt | 收到通知時間，舊資料可留空 |
+| I | sourceMessage | 電郵來源 ID，手貼可留空 |
+| J | sourceAttachment | 附件名稱，手貼可留空 |
+| K | recipient | 領取人／代領人，舊交收資料照填 |
+| L | completedAt | 交收時間，舊資料照填；不可為測試假填 |
+| M | completedBy | 經手職員，舊資料未知可留空 |
+| N | expiryDate | 委任到期日 YYYY-MM-DD，舊資料原日期優先；留空才按 E、F 計算 |
+
+日期可貼 Google Sheet 日期格，後端一律轉為香港 YYYY-MM-DD。ISO timestamp 亦按香港曆日轉換。
+到期算法只看中間職位代碼是否有 P（兩年／四年），與尾段判斷續任是獨立規則；加年後取該月月底。
+例如 H/DCSL004/2026：2026-11-15 → 2030-11-30。新規則下 2025-10-01 + P → 2027-10-31；舊表如果實際寫 2027-09-30 仍保留舊值。
+
+補齊只寫空白 ID／狀態／到期日，拒絕重複號碼或重複 ID 的列並列出行號，不覆寫既有值。
+已有電子郵件入冊、N 欄尚空的記錄，API 會即時計算顯示；可按補齊將結果存入 Sheet。
+無法確定到期日或缺 ID／有效狀態的記錄出現在「資料待核對」，不公開、不允許交收。
+已過期的未完成記錄仍保留 collection／presentation 原狀態，以「已過期」篩選查看；不改寫成 completed。
+到期當日仍有效，翌日按香港日期排除。後端亦拒絕過期交收，避免前端舊頁面誤操作。
+
+公開 API 新增 `expiryDate`，過期或待核對列不再回傳；服務平台 UI 本輪未改動。
+排序測試：`node --experimental-strip-types scripts/test-warrant-sorting.mjs`。
