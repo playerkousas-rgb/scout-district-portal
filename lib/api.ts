@@ -95,7 +95,18 @@ async function callPost<T = any>(action: string, body: Record<string, unknown> =
   }
 }
 
+export interface WarrantRecord {
+  id: string; name: string; position: string; troop: string; appointmentDate: string;
+  number: string; status: 'collection' | 'presentation' | 'completed'; recipient: string;
+  completedAt: string; completedBy: string;
+}
+export interface WarrantBoard {
+  access: AccessLevel; items: WarrantRecord[];
+  mail: Array<{ key: string; attachment: string; status: string; detail: string; at: string }>;
+}
 export const api = {
+  getWarrants: (token: string): Promise<ApiResult<WarrantBoard>> => callGet('getWarrants', { token }),
+  completeWarrant: (token: string, id: string, recipient: string): Promise<ApiResult<{completed: boolean}>> => callPost('completeWarrant', { token, id, recipient }),
   login: (email: string, password: string, remember = false): Promise<ApiResult<UserSession>> =>
     callPost('login', { email, password, remember }),
 

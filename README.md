@@ -412,3 +412,7 @@ member-portal 嗰邊要開白名單同畫 QR，改法見 [`docs/member-gs-handsh
 | `scripts/test-links-keydates-gs.js` | 三張新卡及區會行事曆後台測試：追加式 `setupSheets`、權限門檻、Teamup CRUD／借場唯讀、日期解析（43 項） |
 | `scripts/test-key-dates.ts` | 日期文字解析／顯示／ICS 測試（27 項，`node --experimental-strip-types`） |
 | `scripts/test-new-cards-ui.js` | 三張新卡真 TSX 渲染測試：唯讀／可編輯畫面差異（10 項） |
+
+### 委任書登記（GS 4.38.0）
+`/committee`：電郵 Word 自動入冊、待領取／待頒發、職員登記交收及歷史。
+部署／Gmail 授權／觸發器／正式寄信測試請依 [`docs/warrant-mail-setup.md`](docs/warrant-mail-setup.md)；未授權部署前不會自動處理電郵。

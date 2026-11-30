@@ -4,6 +4,12 @@ export default function UpdatesPage() {
     <>
       <h1 className="page-title">📢 更新 / 下載</h1>
       <p className="page-sub">平台版本與後台程式碼下載。Apps Script 只有在區方完成備份、設定及驗收後才由區方自行部署。</p>
+      <div className="info-card">
+        <h3>v4.38.0 — 委任書電郵登記及交收</h3>
+        <p>由指定寄件人的 Word .docx 附件自動登記、分類及去重。管理頁可搜尋待領取／待頒發名單，輸入領取人並 Tick 完成，自動記錄香港時間及經手者。</p>
+        <p>升級：備份後更新完整 Code.gs，執行 setupSheets()，確認 committee 職員編輯權限，再以 skwddbs 帳戶執行 installWarrantMailTrigger() 授權及安裝每10分鐘收信。最後更新 Web App 部署。圖片式 Word／PDF 不會 OCR；格式不符會記錄錯誤。尚需以實際 Word 電郵完成驗收。</p>
+        <a className="btn-sm" href="/downloads/Code.gs.txt" download="Code.gs.txt">下載完整 Code.gs v4.38.0</a>
+      </div>
       <div className="info-card" style={{ borderColor: '#5eead4' }}>
         <h3>v4.36.0 — 🗓️ 區會行事曆合併顯示區總部借用</h3>
         <p>管理系統月曆以同一畫面取代原本只顯示區會活動的檢視：同時讀取 Teamup「區會行事曆」、「申請借用區總部」及「確認借用區總部」。</p>

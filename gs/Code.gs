@@ -153,6 +153,7 @@
 // ===================== 分頁名 =====================
 
 var SHEET = {
+  WARRANTS: 'Warrants', WARRANT_MAIL: 'WarrantMail',
   // 共用
   CONFIG: 'Config', SYSTEM: 'System',
   // 管理系統（角色權限）
@@ -386,7 +387,7 @@ function doGet(e) {
   if (action === 'getHealthCheck') {
     return json(ok({
       ok: true,
-      version: '4.37.1',
+      version: '4.38.0',
       feedbackReady: feedbackReady_(),
       dcFeedbackReady: dcFeedbackReady_(),
       troopContactsReady: troopContactsReady_(),
@@ -451,6 +452,8 @@ function doGet(e) {
       case 'getTroopContacts':    return json(getTroopContacts_(p.token));
       case 'getVisitRequests':    return json(getVisitRequests_(p.token));
       case 'getAnnouncements':    return json(getAnnouncements_(p.token));
+      case 'getWarrants': return json(getWarrants_(p.token));
+      case 'listPublicWarrants': return json(listPublicWarrants_());
       case 'getLinks':            return json(getLinks_(p.token));
       case 'getKeyDates':         return json(getKeyDates_(p.token));
       case 'getPasscodes':        return json(getPasscodes_(p.token));
@@ -563,6 +566,7 @@ function doPost(e) {
       case 'saveContactName':       return json(saveContactName_(b.token, b.key, b.name));
 
       // v4.33.0 🔗 常用連結 / 📅 重要日期 / 🔢 實體密碼
+      case 'completeWarrant': return json(completeWarrant_(b.token, b.id, b.recipient));
       case 'saveLink':              return json(saveLink_(b.token, b.link || b));
       case 'deleteLink':            return json(deleteLink_(b.token, b.id));
       case 'saveKeyDate':           return json(saveKeyDate_(b.token, b.keyDate || b));
@@ -2106,7 +2110,7 @@ function getVenueLockConfig_(token) {
     return !!String(v.scienerLockId || '').trim();
   });
   return ok({
-    version: '4.37.1',
+    version: '4.38.0',
     clientId: c.clientId || '',
     clientIdSet: !!c.clientId,
     clientSecretSet: !!c.clientSecret,
@@ -8768,7 +8772,7 @@ function showNewApiKey() { regenerateApiKeyMenu(); }
 function protectSensitiveSheets_(ss, newlyCreatedNames) {
   var me = '';
   try { me = Session.getEffectiveUser().getEmail() || ''; } catch (e) { me = ''; }
-  [SHEET.CONFIG, SHEET.USERS, SHEET.STAFF, SHEET.COURSE_LINKS, SHEET.INCIDENT_REQ, SHEET.DEBIT_NOTES, SHEET.FEEDBACK, SHEET.DC_FEEDBACK, SHEET.TROOP_CONTACTS, SHEET.VISIT_REQUESTS, SHEET.DISTRICT_EVENT_AUDIT].forEach(function (name) {
+  [SHEET.WARRANTS, SHEET.WARRANT_MAIL, SHEET.CONFIG, SHEET.USERS, SHEET.STAFF, SHEET.COURSE_LINKS, SHEET.INCIDENT_REQ, SHEET.DEBIT_NOTES, SHEET.FEEDBACK, SHEET.DC_FEEDBACK, SHEET.TROOP_CONTACTS, SHEET.VISIT_REQUESTS, SHEET.DISTRICT_EVENT_AUDIT].forEach(function (name) {
     if (Array.isArray(newlyCreatedNames) && newlyCreatedNames.indexOf(name) < 0) return;
     try {
       var sh = ss.getSheetByName(name);
@@ -8937,7 +8941,7 @@ function blueprint_() {
     P.push(row('contacts', ALL_EDIT));
     P.push(row('awards', ddcUp()));
     P.push(row('budget', adminEdit()));
-    P.push(row('committee', { DC: 'edit', SYSADMIN: 'edit', DDC_ADMIN: 'edit' }));
+    P.push(row('committee', { DC: 'edit', SYSADMIN: 'edit', DDC_ADMIN: 'edit', STAFF: 'edit' }));
     P.push(row('venueReg', opsEdit()));
     P.push(row('stockReg', opsEdit()));
     // v4.9.0：消息發佈搬咗去主控台頂（ADC+ 直接編輯），news 卡片已移除
@@ -8960,6 +8964,8 @@ function blueprint_() {
   })();
 
   return [
+    { name: SHEET.WARRANTS, rows: [WARRANT_HEADERS] },
+    { name: SHEET.WARRANT_MAIL, rows: [['key', 'messageId', 'attachment', 'status', 'detail', 'at']] },
     { name: SHEET.CONFIG, headerColor: '#fff3cd', rows: [
       ['key', 'value', '說明'],
       ['districtName', '筲箕灣區', '區名'],
@@ -9055,7 +9061,7 @@ function blueprint_() {
       ['circulars', '區通告', '📜', 'builtin', '/circulars', '開班資料自動帶入 · 傳統通告列印 PDF 上載區網', 4, 'TRUE', 'FALSE', 'core', 'done'],
       ['budget', '區年度預算', '📑', 'builtin', '/budget', '直讀區方預算 Sheet · 按月／支部 · 資助合計', 5, 'TRUE', 'FALSE', 'core', 'done'],
       ['ymis', 'YMIS 會員核實', '🪪', 'builtin', '/ymis', '前往 YMIS 並查看區方核實帳戶', 6, 'TRUE', 'FALSE', 'core', 'done'],
-      ['committee', '委任系統', '🗂', 'builtin', '/committee', '委任 · 續任 · R02', 7, 'TRUE', 'FALSE', 'core', 'todo'],
+      ['committee', '委任系統', '🗂', 'builtin', '/committee', '委任書登記 · 領取及頒發', 7, 'TRUE', 'FALSE', 'core', 'done'],
       ['venueReg', '場地借用審批', '🏛', 'builtin', '/venue-regs', '借場申請批核 · 場地清單', 9, 'TRUE', 'FALSE', 'core', 'done'],
       ['stockReg', '物資借用審批', '📦', 'builtin', '/stock-regs', '借物資批核 · 庫存管理', 10, 'TRUE', 'FALSE', 'core', 'done'],
       ['incident', '意外 / 應變', '🚨', 'builtin', '/incident', '天氣決策 · 即時應變 · 總會指引 · 意外報告', 12, 'TRUE', 'FALSE', 'core', 'done'],
@@ -9368,6 +9374,7 @@ function patchCardRows_(ss) {
   var cTitle = head.indexOf('title');
   // 只當該行仍然係藍圖舊值先改（用戶自行改過就唔掂）
   var patches = {
+    committee: { oldDesc: '委任 · 續任 · R02', desc: '委任書登記 · 領取及頒發' },
     incident: { oldDesc: '通報 · 惡劣天氣', desc: '即時應變 · 總會指引 · 意外報告' },
     // v4.9.0：聯結簿 → 聯絡簿（強調聯絡電話用途；逐個舊名都試）
     contacts: { oldTitles: ['旅團聯絡簿', '聯結簿'], title: '聯絡簿', oldDesc: '聯絡資料 · 分組 · 群發', desc: '旅團 · 港島地域 · 總會 聯絡資料', oldDescs: ['旅團 · 港島地域 · 總會 聯絡資料'], desc2: '聯絡電話：旅團 · 港島地域 · 總會（職員姓名區方可改）' },
@@ -9650,3 +9657,133 @@ function setBudgetSheetUrl_(token, budgetSheetUrl) {
   setConfigValue_('BUDGET_SHEET_URL', budgetSheetUrl);
   return ok({ saved: true, budgetSheetUrl: budgetSheetUrl });
 }
+
+// 委任書：DOCX 原文解析，不用 OCR；公開只回傳未交收白名單。
+var WARRANT_HEADERS = ['id','name','position','troop','appointmentDate','number','status','receivedAt','sourceMessage','sourceAttachment','recipient','completedAt','completedBy'];
+function warrantKind_(number) {
+  if (!/^H\/[A-Z]+\d+\/\d{4}\d*$/i.test(number)) throw new Error('委任書號碼格式不符：' + number);
+  return /\/\d{4}$/.test(number) ? 'presentation' : 'collection';
+}
+function warrantDate_(text) {
+  var m = /^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/.exec(text.trim());
+  if (!m) throw new Error('委任日期格式不符：' + text);
+  var d = new Date(Date.UTC(+m[3], +m[2]-1, +m[1]));
+  if (d.getUTCFullYear() !== +m[3] || d.getUTCMonth() !== +m[2]-1 || d.getUTCDate() !== +m[1]) throw new Error('無效日期');
+  return m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2);
+}
+function warrantRecord_(cells) {
+  if (cells.length !== 4 || !cells[0] || !cells[1]) throw new Error('需要姓名、職銜、委任日期、委任書號碼四欄');
+  var number = cells[3].replace(/\s/g,'').toUpperCase();
+  var troop = cells[1].match(/港島第[^旅\s]+旅/);
+  return { name: cells[0], position: cells[1], troop: troop ? troop[0] : '區職位', appointmentDate: warrantDate_(cells[2]), number: number, status: warrantKind_(number) };
+}
+function parseWarrantDocx_(blob) {
+  if (blob.getBytes().length > 5 * 1024 * 1024) throw new Error('Word 超過 5MB');
+  var zip = blob.copyBlob().setContentType('application/zip');
+  var files = Utilities.unzip(zip);
+  var xml = files.filter(function(f) { return f.getName() === 'word/document.xml'; })[0];
+  if (!xml || xml.getBytes().length > 4*1024*1024) throw new Error('缺少或過大的 Word 文件內容');
+  var root = XmlService.parse(xml.getDataAsString()).getRootElement();
+  var ns = XmlService.getNamespace('w','http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+  var rows = [], paragraphs = [];
+  function text(e) {
+    if (e.getName() === 't') return e.getText();
+    if (e.getName() === 'tab' || e.getName() === 'br') return '\t';
+    return e.getChildren().map(text).join('');
+  }
+  function walk(e, inTable) {
+    if (e.getName() === 'tr') {
+      rows.push(e.getChildren('tc',ns).map(function(c){return text(c).trim();}));
+      return;
+    }
+    if (e.getName() === 'p' && !inTable) paragraphs.push(text(e).trim());
+    e.getChildren().forEach(function(c){walk(c, inTable || e.getName() === 'tbl');});
+  }
+  walk(root,false);
+  var result = [], candidates = 0;
+  rows.forEach(function(c){
+    if (c.some(function(x){return /H\s*\//i.test(x);})) { candidates++; result.push(warrantRecord_(c)); }
+  });
+  // Word 用 tab 分欄而非表格時，仍只接受完整四欄；其他版式拒絕，不能猜。
+  paragraphs.forEach(function(line){
+    if (/H\s*\//i.test(line)) { candidates++; result.push(warrantRecord_(line.split(/\t+/).map(function(x){return x.trim();}).filter(Boolean))); }
+  });
+  var raw = text(root);
+  var numbers = raw.match(/H\s*\/[A-Z]+\s*\d+\s*\/\s*\d{4}\d*/gi) || [];
+  if (!candidates || numbers.length !== result.length) throw new Error('未能完整解析 Word：請檢查表格／文字格式（不接受圖片）');
+  return result;
+}
+function getWarrants_(token) {
+  var t = requireCardView_(token,'committee'); if(t.error) return err(t.error);
+  return ok({access:t.access, items:readSheet_(SHEET.WARRANTS), mail:readSheet_(SHEET.WARRANT_MAIL).slice(-30).reverse()});
+}
+function listPublicWarrants_() {
+  return ok(readSheet_(SHEET.WARRANTS).filter(function(r){return r.status === 'collection' || r.status === 'presentation';}).map(function(r){
+    return {name:r.name, position:r.position, troop:r.troop, appointmentDate:r.appointmentDate, status:r.status};
+  }));
+}
+function completeWarrant_(token,id,recipient) {
+  var t = requireCardEdit_(token,'committee'); if(t.error) return err(t.error);
+  recipient = String(recipient || '').trim();
+  if (!recipient || recipient.length > 100 || /^[=+@-]/.test(recipient)) return err('請輸入有效領取人（最多100字）');
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET.WARRANTS);
+    var row = rowIndexByCol_(sh,'id',String(id)); if(row < 0) return err('找不到記錄');
+    var r = readSheet_(SHEET.WARRANTS).filter(function(x){return String(x.id) === String(id);})[0];
+    if (!r || (r.status !== 'collection' && r.status !== 'presentation')) return err('已完成交收或狀態不符，沒有再次修改');
+    setCellByHeader_(sh,row,'recipient',recipient);
+    setCellByHeader_(sh,row,'completedAt',Utilities.formatDate(new Date(),'Asia/Hong_Kong','yyyy-MM-dd HH:mm:ss'));
+    setCellByHeader_(sh,row,'completedBy',t.email);
+    setCellByHeader_(sh,row,'status','completed');
+    return ok({completed:true});
+  } finally {lock.releaseLock();}
+}
+/** 由 skwddbs 帳戶手動執行一次：只安裝本功能觸發器，不影響其他功能。 */
+function installWarrantMailTrigger() {
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET.WARRANTS)) throw new Error('請先執行 setupSheets()');
+  GmailApp.getInboxUnreadCount(); // 首次授權 Gmail
+  ScriptApp.getProjectTriggers().forEach(function(t){if(t.getHandlerFunction() === 'processWarrantMail') ScriptApp.deleteTrigger(t);});
+  ScriptApp.newTrigger('processWarrantMail').timeBased().everyMinutes(10).create();
+}
+function processWarrantMail() {
+  var lock = LockService.getScriptLock(); if(!lock.tryLock(1000)) return;
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(SHEET.WARRANTS), log = ss.getSheetByName(SHEET.WARRANT_MAIL);
+    if(!sh || !log) throw new Error('請先執行 setupSheets()');
+    var done = {};
+    readSheet_(SHEET.WARRANT_MAIL).forEach(function(r){if(r.status === 'ok') done[r.key] = true;});
+    var known = {};
+    readSheet_(SHEET.WARRANTS).forEach(function(r){known[String(r.number).trim().toUpperCase()] = true;});
+    // 包含測試來源；不讀垃圾郵件／垃圾桶，不改已讀狀態。每次最多 20 threads。
+    var threads = GmailApp.search('in:anywhere -in:spam -in:trash newer_than:90d has:attachment subject:委任書 {from:hkrca2@scout.org.hk from:skwwarrant@gmail.com}',0,20);
+    threads.forEach(function(thread){thread.getMessages().forEach(function(msg){
+      var from = msg.getFrom().toLowerCase(), address = (from.match(/<([^>]+)>/) || [null,from.trim()])[1];
+      if(['hkrca2@scout.org.hk','skwwarrant@gmail.com'].indexOf(address) < 0 || msg.getSubject().replace(/\s/g,'').indexOf('領取及簽收筲箕灣區之委任書') < 0) return;
+      var attachments = msg.getAttachments({includeInlineImages:false}), docx = attachments.filter(function(a){return /\.docx$/i.test(a.getName());});
+      if(!docx.length) {
+        var missingKey = msg.getId()+':no-docx';
+        if(!readSheet_(SHEET.WARRANT_MAIL).some(function(r){return r.key === missingKey;})) log.appendRow([missingKey,msg.getId(),'','error','缺少 .docx 附件；PDF 不會自動辨識',new Date().toISOString()]);
+      }
+      docx.forEach(function(a,index){
+        var key = msg.getId()+':'+index; if(done[key]) return;
+        try {
+          var records = parseWarrantDocx_(a); // 全附件驗證後才寫入
+          records.forEach(function(r){if(/^[=+@-]/.test(r.name) || /^[=+@-]/.test(r.position)) throw new Error('不接受公式格式文字');});
+          var inserted = 0;
+          records.forEach(function(r){
+            if(known[r.number]) return;
+            var item = {id:Utilities.getUuid(),name:r.name,position:r.position,troop:r.troop,appointmentDate:r.appointmentDate,number:r.number,status:r.status,receivedAt:new Date().toISOString(),sourceMessage:msg.getId(),sourceAttachment:warrantLiteral_(a.getName())};
+            sh.appendRow(WARRANT_HEADERS.map(function(h){return item[h] || '';})); known[r.number] = true; inserted++;
+          });
+          log.appendRow([key,msg.getId(),warrantLiteral_(a.getName()),'ok','新增 '+inserted+'；重複 '+(records.length-inserted),new Date().toISOString()]); done[key]=true;
+        } catch(e) {
+          var detail = String(e.message || e).slice(0,500);
+          if(!readSheet_(SHEET.WARRANT_MAIL).some(function(r){return r.key === key && r.status === 'error' && r.detail === detail;})) log.appendRow([key,msg.getId(),warrantLiteral_(a.getName()),'error',detail,new Date().toISOString()]);
+        }
+      });
+    });});
+  } finally {lock.releaseLock();}
+}
+
+function warrantLiteral_(s) { s = String(s || ''); return /^[=+@-]/.test(s) ? "'" + s : s; }

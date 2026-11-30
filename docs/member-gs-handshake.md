@@ -446,3 +446,8 @@ member-portal 需將 `listDistrictTroops` 加入自己的 server-side proxy GET 
 - 申請寫入 `VisitRequests` 表（`source='member-portal'`、`status='new'`），**不會**自動寫入探訪紀錄 `Visits`。
 - 區幹部喺管理端「旅團」卡 →「旅團探訪」→「📨 申請邀請」跟進（`getVisitRequests`／`setVisitRequestStatus`，需登入＋Perms `troopRequests` 行；支部 ADC 只見自己支部同全旅申請），實際探訪後照常人手登記。
 - ⚠️ 旅團領袖私人聯絡（電話／電郵）只存區管理端 `TroopContacts` 私隠表，**唔會**經任何公開 action（包括 `listDistrictTroops`）回傳俾成員端；成員端只可以「提交申請等區方回覆」，唔好設計任何讀取領袖聯絡嘅功能。
+
+### 委任書公開名單（GS 4.38.0）
+新增 `listPublicWarrants`（GET、既有 API key）。只回未完成名單白名單欄位，不公開領取人等內部資料。
+完整 schema、狀態及接駁注意：[`warrant-mail-setup.md`](warrant-mail-setup.md#公開合約服務平台-agent)。
+服務平台須自行新增 proxy 白名單與完整名單／搜尋 UI；本次沒有修改 member-portal repository。
