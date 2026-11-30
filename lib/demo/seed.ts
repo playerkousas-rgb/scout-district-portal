@@ -62,7 +62,7 @@ export const DEMO_CARDS: Record<string, any>[] = [
   { cardId: 'circulars', title: '區通告', icon: '📜', type: 'builtin', url: '/circulars', description: '開班資料自動帶入 · 傳統通告列印 PDF 上載區網', order: 4, enabled: true, embed: false, source: 'core', category: 'done' },
   { cardId: 'budget', title: '區年度預算', icon: '📑', type: 'builtin', url: '/budget', description: '直讀區方預算 Sheet · 按月／支部 · 資助合計', order: 5, enabled: true, embed: false, source: 'core', category: 'done' },
   { cardId: 'ymis', title: 'YMIS 會員核實', icon: '🪪', type: 'builtin', url: '/ymis', description: '前往 YMIS 並查看區方核實帳戶', order: 6, enabled: true, embed: false, source: 'core', category: 'done' },
-  { cardId: 'committee', title: '委任系統', icon: '🗂', type: 'builtin', url: '/committee', description: '委任 · 續任 · R02', order: 7, enabled: true, embed: false, source: 'core', category: 'todo' },
+  { cardId: 'committee', title: '委任系統', icon: '🗂', type: 'builtin', url: '/committee', description: '委任書登記 · 領取及頒發', order: 7, enabled: true, embed: false, source: 'core', category: 'done' },
   { cardId: 'venueReg', title: '場地借用審批', icon: '🏛', type: 'builtin', url: '/venue-regs', description: '借場申請批核 · 場地清單', order: 9, enabled: true, embed: false, source: 'core', category: 'done' },
   { cardId: 'stockReg', title: '物資借用審批', icon: '📦', type: 'builtin', url: '/stock-regs', description: '借物資批核 · 庫存管理', order: 10, enabled: true, embed: false, source: 'core', category: 'done' },
   { cardId: 'incident', title: '意外 / 應變', icon: '🚨', type: 'builtin', url: '/incident', description: '天氣決策 · 即時應變 · 總會指引 · 意外報告', order: 12, enabled: true, embed: false, source: 'core', category: 'done' },
