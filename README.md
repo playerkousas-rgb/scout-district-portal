@@ -416,3 +416,5 @@ member-portal 嗰邊要開白名單同畫 QR，改法見 [`docs/member-gs-handsh
 ### 委任書登記（GS 4.38.0）
 `/committee`：電郵 Word 自動入冊、待領取／待頒發、職員登記交收及歷史。
 部署／Gmail 授權／觸發器／正式寄信測試請依 [`docs/warrant-mail-setup.md`](docs/warrant-mail-setup.md)；未授權部署前不會自動處理電郵。
+
+GS 4.38.1：委任書獨立日期／到期日欄、區先旅號排序、旅團篩選及過期排除。更新後執行 `setupSheets()` 補尾欄 `expiryDate`；舊資料貼入欄位次序見上述部署指引的「4.38.1 日期及手動貼入欄位」。

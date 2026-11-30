@@ -827,6 +827,7 @@ export function demoCall(action: string, payload: AnyObj, method: 'GET' | 'POST'
     // ── 聯絡簿（v4.9.0 姓名自訂） ──
     // ── 🔗 常用連結 / 📅 重要日期 / 🔢 實體密碼（v4.33.0）──
     case 'getWarrants': { const r = demoBoard(token, 'committee', []); return r.ok ? ok({ access: 'edit', items: [], mail: [] }) : r; }
+    case 'prepareWarrantRows': return fail('示範版不會修改正式 Sheet。');
     case 'completeWarrant': return fail('示範版沒有真實委任書；不會處理電郵或正式交收。');
     case 'getLinks': return demoBoard(token, 'links', d.links);
     case 'saveLink': {

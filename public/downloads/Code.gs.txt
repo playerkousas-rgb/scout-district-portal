@@ -387,7 +387,7 @@ function doGet(e) {
   if (action === 'getHealthCheck') {
     return json(ok({
       ok: true,
-      version: '4.38.0',
+      version: '4.38.1',
       feedbackReady: feedbackReady_(),
       dcFeedbackReady: dcFeedbackReady_(),
       troopContactsReady: troopContactsReady_(),
@@ -566,6 +566,7 @@ function doPost(e) {
       case 'saveContactName':       return json(saveContactName_(b.token, b.key, b.name));
 
       // v4.33.0 🔗 常用連結 / 📅 重要日期 / 🔢 實體密碼
+      case 'prepareWarrantRows': return json(prepareWarrantRows_(b.token));
       case 'completeWarrant': return json(completeWarrant_(b.token, b.id, b.recipient));
       case 'saveLink':              return json(saveLink_(b.token, b.link || b));
       case 'deleteLink':            return json(deleteLink_(b.token, b.id));
@@ -2110,7 +2111,7 @@ function getVenueLockConfig_(token) {
     return !!String(v.scienerLockId || '').trim();
   });
   return ok({
-    version: '4.38.0',
+    version: '4.38.1',
     clientId: c.clientId || '',
     clientIdSet: !!c.clientId,
     clientSecretSet: !!c.clientSecret,
@@ -9659,7 +9660,7 @@ function setBudgetSheetUrl_(token, budgetSheetUrl) {
 }
 
 // 委任書：DOCX 原文解析，不用 OCR；公開只回傳未交收白名單。
-var WARRANT_HEADERS = ['id','name','position','troop','appointmentDate','number','status','receivedAt','sourceMessage','sourceAttachment','recipient','completedAt','completedBy'];
+var WARRANT_HEADERS = ['id','name','position','troop','appointmentDate','number','status','receivedAt','sourceMessage','sourceAttachment','recipient','completedAt','completedBy','expiryDate'];
 function warrantKind_(number) {
   if (!/^H\/[A-Z]+\d+\/\d{4}\d*$/i.test(number)) throw new Error('委任書號碼格式不符：' + number);
   return /\/\d{4}$/.test(number) ? 'presentation' : 'collection';
@@ -9713,14 +9714,80 @@ function parseWarrantDocx_(blob) {
   if (!candidates || numbers.length !== result.length) throw new Error('未能完整解析 Word：請檢查表格／文字格式（不接受圖片）');
   return result;
 }
+/** 日期一律以香港曆日傳送；避免 Sheet Date 序列化為前一天 UTC。 */
+function warrantDay_(value) {
+  if (value === null || value === undefined || value === '') return '';
+  if (Object.prototype.toString.call(value) === '[object Date]') {
+    return isNaN(value.getTime()) ? '' : Utilities.formatDate(value,'Asia/Hong_Kong','yyyy-MM-dd');
+  }
+  var text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(text)) return warrantDay_(new Date(text));
+  var iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  try { return warrantDate_(iso ? iso[3]+'.'+iso[2]+'.'+iso[1] : text); } catch(e) { return ''; }
+}
+function warrantExpiry_(date, number) {
+  var day = warrantDay_(date), m = /^H\/([A-Z]+)\d+\/\d{4}\d*$/i.exec(String(number || '').trim());
+  if (!day || !m) return '';
+  var year = Number(day.slice(0,4)) + (m[1].toUpperCase().indexOf('P') >= 0 ? 2 : 4);
+  var month = Number(day.slice(5,7));
+  var last = new Date(Date.UTC(year,month,0)).getUTCDate();
+  return year+'-'+('0'+month).slice(-2)+'-'+last;
+}
+function warrantRow_(raw) {
+  var r = {}; Object.keys(raw).forEach(function(k){r[k] = raw[k];});
+  r.appointmentDate = warrantDay_(raw.appointmentDate);
+  // 舊資料明確提供到期日優先，無效非空日期不能偷偷改算。
+  var explicit = raw.expiryDate !== '' && raw.expiryDate !== undefined && raw.expiryDate !== null;
+  r.expiryDate = explicit ? warrantDay_(raw.expiryDate) : warrantExpiry_(raw.appointmentDate,raw.number);
+  r.expired = !!r.expiryDate && r.expiryDate < Utilities.formatDate(new Date(),'Asia/Hong_Kong','yyyy-MM-dd');
+  r.needsReview = !r.expiryDate || !r.id || ['collection','presentation','completed'].indexOf(r.status) < 0;
+  return r;
+}
 function getWarrants_(token) {
   var t = requireCardView_(token,'committee'); if(t.error) return err(t.error);
-  return ok({access:t.access, items:readSheet_(SHEET.WARRANTS), mail:readSheet_(SHEET.WARRANT_MAIL).slice(-30).reverse()});
+  return ok({access:t.access, items:readSheet_(SHEET.WARRANTS).map(warrantRow_), mail:readSheet_(SHEET.WARRANT_MAIL).slice(-30).reverse()});
 }
 function listPublicWarrants_() {
-  return ok(readSheet_(SHEET.WARRANTS).filter(function(r){return r.status === 'collection' || r.status === 'presentation';}).map(function(r){
-    return {name:r.name, position:r.position, troop:r.troop, appointmentDate:r.appointmentDate, status:r.status};
+  return ok(readSheet_(SHEET.WARRANTS).map(warrantRow_).filter(function(r){
+    return !r.expired && !r.needsReview && (r.status === 'collection' || r.status === 'presentation');
+  }).map(function(r){
+    return {name:r.name, position:r.position, troop:r.troop, appointmentDate:r.appointmentDate, expiryDate:r.expiryDate, status:r.status};
   }));
+}
+/** 貼資料後手動補齊：只補空白 ID／狀態／到期日，保留舊日期和交收資料。 */
+function prepareWarrantRows_(token) {
+  var t = requireCardEdit_(token,'committee'); if(t.error) return err(t.error);
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET.WARRANTS);
+    if(!sh) return err('請先執行 setupSheets()');
+    if(sheetHeadersBySheet_(sh).indexOf('expiryDate') < 0) return err('請先執行 setupSheets() 補到期日欄');
+    var values = sh.getDataRange().getValues(), headers = values[0].map(String), errors = [], updated = 0;
+    // 先找重複號碼／ID，避免替重複列補資料或誤交收。
+    var counts = {}, ids = {};
+    values.slice(1).forEach(function(v){
+      var n=String(v[headers.indexOf('number')] || '').trim().toUpperCase(), id=String(v[headers.indexOf('id')] || '').trim();
+      if(n) counts[n]=(counts[n] || 0)+1; if(id) ids[id]=(ids[id] || 0)+1;
+    });
+    values.slice(1).forEach(function(v,i){
+      if(v.join('') === '') return;
+      var r={}; headers.forEach(function(h,j){r[h]=v[j];});
+      var n=String(r.number || '').trim().toUpperCase();
+      try {
+        var kind=warrantKind_(n);
+        if(!r.name || !r.position) throw new Error('缺少姓名／職銜');
+        if(counts[n]>1 || (r.id && ids[r.id]>1)) throw new Error('重複委任號碼或 ID，請先核對');
+        var changed=false;
+        function fill(k,value){if(!r[k] && value){setCellByHeader_(sh,i+2,k,value);changed=true;}}
+        fill('id',Utilities.getUuid());
+        // 有交收資料但無狀態時，保守視為已完成，不能重新公開。
+        fill('status',(r.recipient || r.completedAt || r.completedBy) ? 'completed' : kind);
+        fill('expiryDate',warrantExpiry_(r.appointmentDate,n));
+        if(changed) updated++;
+      } catch(e) {errors.push('第 '+(i+2)+' 行：'+e.message);}
+    });
+    return ok({updated:updated, errors:errors});
+  } finally {lock.releaseLock();}
 }
 function completeWarrant_(token,id,recipient) {
   var t = requireCardEdit_(token,'committee'); if(t.error) return err(t.error);
@@ -9729,9 +9796,14 @@ function completeWarrant_(token,id,recipient) {
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET.WARRANTS);
+    if (!String(id || '').trim()) return err('記錄缺少 ID，請先補齊');
+    var matches = readSheet_(SHEET.WARRANTS).filter(function(x){return String(x.id) === String(id);});
+    if(matches.length !== 1) return err('ID 不唯一，請先核對 Sheet');
     var row = rowIndexByCol_(sh,'id',String(id)); if(row < 0) return err('找不到記錄');
     var r = readSheet_(SHEET.WARRANTS).filter(function(x){return String(x.id) === String(id);})[0];
     if (!r || (r.status !== 'collection' && r.status !== 'presentation')) return err('已完成交收或狀態不符，沒有再次修改');
+    var normalized = warrantRow_(r);
+    if(normalized.expired || normalized.needsReview) return err('委任書已過期或資料待核對，不能交收');
     setCellByHeader_(sh,row,'recipient',recipient);
     setCellByHeader_(sh,row,'completedAt',Utilities.formatDate(new Date(),'Asia/Hong_Kong','yyyy-MM-dd HH:mm:ss'));
     setCellByHeader_(sh,row,'completedBy',t.email);
@@ -9773,8 +9845,8 @@ function processWarrantMail() {
           var inserted = 0;
           records.forEach(function(r){
             if(known[r.number]) return;
-            var item = {id:Utilities.getUuid(),name:r.name,position:r.position,troop:r.troop,appointmentDate:r.appointmentDate,number:r.number,status:r.status,receivedAt:new Date().toISOString(),sourceMessage:msg.getId(),sourceAttachment:warrantLiteral_(a.getName())};
-            sh.appendRow(WARRANT_HEADERS.map(function(h){return item[h] || '';})); known[r.number] = true; inserted++;
+            var item = {id:Utilities.getUuid(),name:r.name,position:r.position,troop:r.troop,appointmentDate:r.appointmentDate,expiryDate:warrantExpiry_(r.appointmentDate,r.number),number:r.number,status:r.status,receivedAt:new Date().toISOString(),sourceMessage:msg.getId(),sourceAttachment:warrantLiteral_(a.getName())};
+            sh.appendRow(sheetHeadersBySheet_(sh).map(function(h){return item[h] || '';})); known[r.number] = true; inserted++;
           });
           log.appendRow([key,msg.getId(),warrantLiteral_(a.getName()),'ok','新增 '+inserted+'；重複 '+(records.length-inserted),new Date().toISOString()]); done[key]=true;
         } catch(e) {
