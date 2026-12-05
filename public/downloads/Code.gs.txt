@@ -1,5 +1,5 @@
 /**
- * 童軍區統一後台 — 管理系統 + 成員系統 共用 Code.gs  v4.37.1
+ * 童軍區統一後台 — 管理系統 + 成員系統 共用 Code.gs  v4.39.0
  * ================================================================
  * 一張 Google Sheet + 一份 Code.gs + 一個 /exec + 一個 API Key。
  *
@@ -387,7 +387,7 @@ function doGet(e) {
   if (action === 'getHealthCheck') {
     return json(ok({
       ok: true,
-      version: '4.38.1',
+      version: '4.39.0',
       feedbackReady: feedbackReady_(),
       dcFeedbackReady: dcFeedbackReady_(),
       troopContactsReady: troopContactsReady_(),
@@ -1637,6 +1637,11 @@ function callService_(key, action, payload) {
 
 // ===================== 借場：場地清單 =====================
 
+/**
+ * 公開場地清單（成員系統借場表）。
+ * ★ v4.39.0：唔再回 scienerLockId（電子鎖裝置 ID 屬內部基建資料，公開頁用唔着）。
+ *   管理版 getVenues_ 仍然保留 scienerLockId。
+ */
 function listVenues_() {
   if (!isFeature_('venue')) return [];
   return readSheet_(SHEET.VENUES)
@@ -1645,7 +1650,6 @@ function listVenues_() {
       return {
         venueId: String(v.venueId).trim(), name: v.name || '',
         location: v.location || '', capacity: v.capacity || '', note: v.note || '',
-        scienerLockId: v.scienerLockId || '',
       };
     });
 }
@@ -2111,7 +2115,7 @@ function getVenueLockConfig_(token) {
     return !!String(v.scienerLockId || '').trim();
   });
   return ok({
-    version: '4.38.1',
+    version: '4.39.0',
     clientId: c.clientId || '',
     clientIdSet: !!c.clientId,
     clientSecretSet: !!c.clientSecret,
@@ -2888,9 +2892,46 @@ function submitActivityNotice_(b) {
   return ok({ refCode: ref });
 }
 
-/** 公開查閱（可 year / section / nature 過濾） */
-function listActivityNotices_(p) {
+/**
+ * 活動知會「公開投影」（v4.39.0，PDPO）：只回活動本身資料，唔回報名領袖嘅個資。
+ *
+ * ★ 用【白名單】寫法：新增 Sheet 欄（例如新嘅 *_name／*_phone／*_email／*_contact）
+ *   唔會自動流入公開回應；要公開新欄，必須喺呢度明確列出。之前用
+ *   `Object.keys(r).forEach(...)` 原行回吐，令匿名 listActivityNotices 讀到
+ *   所有提交過嘅領袖姓名／電話／電郵／備註（PDPO 個資外洩）。
+ */
+function publicActivityNotice_(r) {
+  r = r || {};
+  return {
+    id: r.id || '',
+    refCode: r.refCode || '',
+    year: r.year === undefined || r.year === null ? '' : r.year,
+    section: r.section || '',
+    sections: r.sections || '',
+    nature: r.nature || '',
+    troop: r.troop || '',
+    activityName: r.activityName || '',
+    startDateTime: r.startDateTime || '',
+    endDateTime: r.endDateTime || '',
+    location: r.location || '',
+    membersCount: r.membersCount === undefined || r.membersCount === null ? '' : r.membersCount,
+    leadersCount: r.leadersCount === undefined || r.leadersCount === null ? '' : r.leadersCount,
+    parentsCount: r.parentsCount === undefined || r.parentsCount === null ? '' : r.parentsCount,
+    submittedAt: r.submittedAt || r.createdAt || '',
+  };
+}
+
+/**
+ * 活動知會列表。
+ * @param p 過濾參數（year／section／nature）— 只喺公開路徑先會用
+ * @param opts { full: true } = 登入＋權限路徑，回完整資料（含領袖聯絡方法）
+ *
+ * ★ 預設（opts 唔傳）= 公開投影。任何新 caller 唔記得傳 { full: true }
+ *   都只會攞到公開欄位，唔會再洩漏個資。
+ */
+function listActivityNotices_(p, opts) {
   p = p || {};
+  opts = opts || {};
   var list = readSheet_(SHEET.ACTIVITY_REQ);
   list.sort(function (a, b) {
     var yr = (Number(b.year) || 0) - (Number(a.year) || 0);
@@ -2901,16 +2942,22 @@ function listActivityNotices_(p) {
   if (p.section) list = list.filter(function (r) { return String(r.section || r.sections).indexOf(String(p.section)) >= 0; });
   if (p.nature)  list = list.filter(function (r) { return String(r.nature) === String(p.nature); });
   var dc = districtCode_();
-  return list.map(function (r) {
-    var o = {};
-    Object.keys(r).forEach(function (k) { o[k] = r[k]; });
-    o.districtCode = o.districtCode || dc;
-    return o;
-  });
+  if (opts.full === true) {
+    // 管理系統（有登入＋activity 卡權限）：照舊回整行，前端 response 形狀不變。
+    return list.map(function (r) {
+      var o = {};
+      Object.keys(r).forEach(function (k) { o[k] = r[k]; });
+      o.districtCode = o.districtCode || dc;
+      return o;
+    });
+  }
+  return list.map(publicActivityNotice_);
 }
 function getActivityNotices_(token) {
+  // 登入閘門照舊（requireLogin_ 不變）；只係明確要求完整欄位，
+  // 唔會影響前端 response 形狀。
   var t = requireLogin_(token); if (t.error) return err(t.error);
-  return ok(listActivityNotices_({}));
+  return ok(listActivityNotices_({}, { full: true }));
 }
 function deleteActivityNotice_(token, id) {
   var t = checkToken_(token); if (!t.valid) return err('登入已過期');
@@ -5611,6 +5658,49 @@ function deleteIncidentReport_(token, id) {
 function courseExecUrl_(r) { return String(r.scriptExecUrl || r.apiBase || '').trim(); }
 function courseApiKey_(r)  { return String(r.scriptApiKey || r.apiKey || '').trim(); }
 
+/**
+ * 訓練班通告「查詢」段嘅公開顯示版本（v4.39.0，PDPO 收窄）。
+ *
+ * 通告原文嘅「查詢」段（例如「…可電郵至 civics@skwscout.org.hk 或致電 5721 1100
+ * 與副班領導人胡凱雯小姐查詢」）係從 PDF／通告自動抽取入 CourseLinks.contact，
+ * 入面通常有【個人手機 ＋ 私人電郵】。以前 courseLinkPublic_ 原字回吐，匿名
+ * listCourseLinks 就讀到。而家公開回應只保留【公務聯絡方式】：
+ *   - 區會／班別公務電郵（@skwscout.org.hk、@hkirscout.org.hk 等）
+ *   - 區會常見公務電話字頭（2xxx / 3xxx 固網）
+ * 個人手機（5/6/9 字頭）、私人電郵（gmail/hotmail/yahoo/outlook/icloud…）
+ * 一律剝走並換成標準查詢方法。管理版 getCourseLinks_ 照舊回原文。
+ */
+var COURSE_PUBLIC_QUERY_TEXT = '請電郵至區會（詳見區會網頁）或於辦公時間致電區會查詢。';
+
+function coursePublicContact_(raw) {
+  var text = String(raw == null ? '' : raw);
+  if (!text.trim()) return '';
+  var kept = [];
+  var mailRe = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+  var m;
+  while ((m = mailRe.exec(text)) !== null) {
+    if (courseIsOfficialMail_(m[0])) kept.push(m[0]);
+  }
+  var phoneRe = /(\+852[\s-]?)?\d{4}\s?\d{4}/g;
+  while ((m = phoneRe.exec(text)) !== null) {
+    var digits = m[0].replace(/[^\d]/g, '').replace(/^852/, '');
+    if (digits.length === 8 && /^[23]/.test(digits)) kept.push(digits.slice(0, 4) + ' ' + digits.slice(4));
+  }
+  // 公務電郵＋固網以外，唔保留任何姓名／手機／私人電郵。
+  return kept.length ? (kept.join(' / ') + '（區會查詢）') : COURSE_PUBLIC_QUERY_TEXT;
+}
+
+/**
+ * 公務電郵判斷：只用域名尾綴白名單（scout.org.hk／scout.hk 系列，
+ * 包括 skwscout.org.hk、hkirscout.org.hk 等區會／地域域名），
+ * 其餘（gmail／hotmail／yahoo…）一律當私人電郵，唔會公開。
+ */
+function courseIsOfficialMail_(addr) {
+  var host = String(addr || '').split('@')[1] || '';
+  host = host.toLowerCase();
+  return /^[a-z0-9.-]+scout\.org\.hk$/.test(host) || /^[a-z0-9.-]+scout\.hk$/.test(host);
+}
+
 /** 公開顯示用（唔含 script url / api key） */
 function courseLinkPublic_(r) {
   return {
@@ -5621,8 +5711,13 @@ function courseLinkPublic_(r) {
     fee: Number(r.fee) || 0, originalFee: Number(r.originalFee) || 0,
     subsidyNote: r.subsidyNote || '', deadline: r.deadline || '',
     quota: Number(r.quota) || 0, filled: Number(r.filled) || 0,
-    venue: r.venue || '', noticeUrl: r.noticeUrl || '', contact: r.contact || '',
+    venue: r.venue || '', noticeUrl: r.noticeUrl || '',
+    // v4.39.0 PDPO：公開版只保留公務聯絡方式（個人手機／私人電郵／姓名一律剝走）
+    contact: coursePublicContact_(r.contact),
     // v4.16.0 通告全文欄：班領導人／服裝／備註／報名辦法／費用全文（成員系統顯示）
+    // 班領導人＝通告正式「班領導人」姓名（公務身份，通告本身已公開派發）。
+    // 注意：呢個欄位嘅自由文字（remarks／signupText／feeNote／sessionsText／
+    // eligibility）係通告原文，區方貼文前要確認冇混入私人手機／私人電郵。
     leader: String(r.leader || '').trim(),
     uniform: String(r.uniform || '').trim(),
     remarks: String(r.remarks || '').trim(),
@@ -5659,6 +5754,7 @@ function getCourseLinks_(token) {
   var t = requirePermRead_(token, 'canCourse', 'training'); if (t.error) return err(t.error);
   return ok(readSheet_(SHEET.COURSE_LINKS).map(function (r) {
     var o = courseLinkPublic_(r);
+    o.contact = r.contact || '';                       // 管理版：照舊通告原文查詢段
     o.scriptExecUrl = courseExecUrl_(r);
     o.scriptApiKey  = courseApiKey_(r);
     o.driveFolderId = r.driveFolderId || '';

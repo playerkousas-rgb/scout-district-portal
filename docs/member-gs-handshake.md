@@ -267,6 +267,38 @@ GS submitActivityNotice_ → ActivityNotices 新增一行（refCode AN-yyyyMMdd-
 ⚠️ 如 Config 有填 `ACTIVITY_SCRIPT_URL`，GS 會轉發去外部 Script 而**唔寫本表**，管理系統就會睇唔到；要雙向就留空。
 member-portal 個 proxy 讀 `listActivityNotices` 時會剝走 `leaderName / leaderPhone / leaderEmail / note`（公開端唔顯示個人資料）；管理系統經自己 proxy 讀就係全欄。
 
+### v4.39.0（2026-12-05，PDPO）：後台自己都收窄，唔再靠前端擋
+
+**問題**：匿名 `GET listActivityNotices` 之前係原行回吐（`Object.keys(r).forEach(...)`），
+任何人帶住共用 API Key 打呢個公開 action，就讀到所有提交過嘅知會嘅
+**領袖姓名／電話／電郵／備註**。成員端 proxy 有欄位白名單，但後台無，等於只靠一邊擋。
+
+**修正**：
+
+| | 匿名（公開投影） | 登入＋`activity` 卡權限 |
+|---|---|---|
+| action | `listActivityNotices` | `getActivityNotices`（`token`） |
+| 實作 | `publicActivityNotice_(r)` 白名單投影 | `listActivityNotices_({}, { full: true })` |
+| 欄位 | `id, refCode, year, section, sections, nature, troop, activityName, startDateTime, endDateTime, location, membersCount, leadersCount, parentsCount, submittedAt` | 整行（`leaderName/leaderPhone/leaderEmail/note` ＋ `districtCode`） |
+
+- **白名單寫法**：以後 Sheet 新增任何 `*_name / *_phone / *_email / *_contact` 欄，
+  都唔會自動流入公開回應；要公開就要喺 `publicActivityNotice_` 明確加。
+- **response 形狀不變**：`getActivityNotices` 仍然係 `{ ok, data: [整行] }`。
+- 管理系統前端（`components/ActivityNoticesPanel`）已改為呼叫 `getActivityNotices`。
+- 測試：`scripts/test-public-privacy-gs.js`（13 項）＋ `--reverse` 反向驗證
+  （把投影函數改回 `Object.keys`，測試 ① 會 fail，證明擋得住）。
+
+### v4.39.0 同批收窄（公開回應）
+
+| 公開 action | 收窄 | 理由 |
+|---|---|---|
+| `listActivityNotices` | 剝走領袖姓名／電話／電郵／備註 | PDPO：申報人個資 |
+| `listVenues` | 剝走 `scienerLockId` | 電子鎖裝置 ID 屬內部基建，公開借場表用唔着；管理版 `getVenues` 保留 |
+| `listCourseLinks` | `contact` 只保留公務電郵（`*.scout.org.hk`／`*.scout.hk`）＋固網（2/3 字頭）；個人手機（5/6/9）／私人電郵／姓名一律換成標準查詢方法 | 通告「查詢」段係自動抽取，通常含班領導人手機＋私人電郵 |
+| `getConfig` / `getPublicInfo` | 不變（測試鎖定：除 FPS 收款戶口外，不得含電話或電郵） | FPS 戶口＝區會收款用，公開 QR 付款必需 |
+
+`getCourseLinks`（管理版）照舊回 `contact` 通告原文，方便區職員核對。
+
 ## 意外／應變：意外報告（v4.3.0，管理系統專用）
 
 `IncidentReports` 表 = 香港童軍總會行政署「意外報告」(ACC-RPT 2019/07) 兩頁全部欄位（camelCase），

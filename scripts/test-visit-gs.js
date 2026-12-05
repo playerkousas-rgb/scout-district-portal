@@ -400,7 +400,7 @@ check('DC 保密留言卡清楚標示區總監及系統超管存取範圍', () =
 
 check('健康檢查版本 4.33.0（旅團聯絡／申請表就緒）', () => {
   const parsed = JSON.parse(ctx.doGet({ parameter: { action: 'getHealthCheck' } }));
-  assert.strictEqual(parsed.data.version, '4.33.0');
+  assert.strictEqual(parsed.data.version, '4.39.0');
   assert.strictEqual(parsed.data.troopContactsReady, true);
   assert.strictEqual(parsed.data.visitRequestsReady, true);
 });

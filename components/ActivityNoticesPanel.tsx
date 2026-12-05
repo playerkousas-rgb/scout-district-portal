@@ -29,7 +29,9 @@ export default function ActivityNoticesPanel({ session, access }: { session: Use
 
   async function load() {
     setLoading(true); setError('');
-    const r = await api.listActivityNotices();
+    // v4.39.0 PDPO：匿名 listActivityNotices 只回公開欄位（冇領袖姓名／電話／
+    // 電郵／備註）。管理系統要睇完整資料，所以用 getActivityNotices（要 token）。
+    const r = await api.getActivityNotices(session.token);
     if (r.ok && r.data) setNotices(r.data);
     else setError(r.error || '無法載入知會');
     setLoading(false);
