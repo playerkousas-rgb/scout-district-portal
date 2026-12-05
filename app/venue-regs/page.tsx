@@ -33,6 +33,10 @@ const PWD_MODE_LABELS: Record<string, string> = {
 };
 
 const EMPTY_VENUE: Venue = { venueId: '', name: '', location: '', capacity: '', note: '', scienerLockId: '', active: 'TRUE' };
+/** 場地是否啟用（同後台判斷一致：active 留空＝啟用，只有 FALSE 才停用） */
+function isVenueActive(v: Venue): boolean {
+  return String(v.active == null ? '' : v.active).toUpperCase() !== 'FALSE';
+}
 const EMPTY_BORROW = { venueId: '', name: '', position: '', phone: '', email: '', troop: '', purpose: '', activityName: '', attendeeCount: '', startDate: '', endDate: '', agreeRules: false };
 const EMPTY_EDIT = { venueId: '', name: '', phone: '', email: '', troop: '', purpose: '', startDate: '', endDate: '' };
 const EMPTY_CFG_FORM: VenueLockConfigInput = {
@@ -84,6 +88,8 @@ export default function VenueRegsPage() {
 
   const [bookings, setBookings] = useState<VenueBooking[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
+  /** 代借表單只可揀啟用中場地；管理清單仍列出停用場地，方便重新啟用。 */
+  const activeVenues = venues.filter(isVenueActive);
   const [health, setHealth] = useState<BackendHealthInfo | null>(null);
   const [cfgStatus, setCfgStatus] = useState<VenueLockConfigStatus | null>(null);
   const [cfgForm, setCfgForm] = useState<VenueLockConfigInput>({ ...EMPTY_CFG_FORM });
@@ -158,7 +164,7 @@ export default function VenueRegsPage() {
     if (v.ok && v.data) {
       const list = v.data;
       setVenues(list);
-      setBorrow(d => (d.venueId ? d : { ...d, venueId: list[0]?.venueId || '' }));
+      setBorrow(d => (d.venueId ? d : { ...d, venueId: list.find(x => isVenueActive(x))?.venueId || '' }));
     }
     if (h.ok && h.data) setHealth(h.data);
     if (c && c.ok && c.data) applyCfgStatus(c.data);
@@ -945,7 +951,9 @@ export default function VenueRegsPage() {
           <div className="account-form" style={{ marginBottom: 16, padding: 12, background: '#f8fafc', borderRadius: 10 }}>
             <select value={borrow.venueId} onChange={e => setBorrow({ ...borrow, venueId: e.target.value })}>
               <option value="">選擇場地 *</option>
-              {venues.map(v => <option key={v.venueId} value={v.venueId}>{v.name}</option>)}
+              {/* v4.39.0：getVenues 係管理清單（連停用場地，方便重新啟用），
+                  但代借只可以揀返「啟用中」場地 —— 同舊公開 listVenues 行為一致。 */}
+              {activeVenues.map(v => <option key={v.venueId} value={v.venueId}>{v.name}</option>)}
             </select>
             <input placeholder="姓名 *" value={borrow.name} onChange={e => setBorrow({ ...borrow, name: e.target.value })} />
             <input placeholder="職位" value={borrow.position} onChange={e => setBorrow({ ...borrow, position: e.target.value })} />
@@ -1081,7 +1089,7 @@ export default function VenueRegsPage() {
                 {editId === b.id && (
                   <div className="account-form" style={{ width: '100%', marginTop: 8, padding: 10, background: '#fffbeb', borderRadius: 10 }}>
                     <select value={edit.venueId} onChange={e => setEdit({ ...edit, venueId: e.target.value })}>
-                      {venues.map(v => <option key={v.venueId} value={v.venueId}>{v.name}</option>)}
+                      {activeVenues.map(v => <option key={v.venueId} value={v.venueId}>{v.name}</option>)}
                     </select>
                     <input placeholder="姓名 *" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />
                     <input placeholder="電話 *" value={edit.phone} onChange={e => setEdit({ ...edit, phone: e.target.value })} />

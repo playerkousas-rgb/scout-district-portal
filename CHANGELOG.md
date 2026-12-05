@@ -81,6 +81,34 @@ action，就會即刻外洩。現在加三張表（`app/api/proxy/route.ts`）�
 - 管理 token 下 28 個 GET action 全部 200；`getActivityNotices` 回傳含 `leaderName/leaderPhone/leaderEmail/note`
 - `?action=getAllRecords`（未申報）→ 403；POST `dropAll` → 403
 
+### 本輪實測後追加嘅兩個修正
+
+抽樣核對「改動有冇影響用戶」時，實測發現兩個問題（一個係既有、一個係本次引入），已一併修好：
+
+**(1) `proxyDebug` 對外洩漏 API Key 片段（既有風險，已修）**
+
+```
+之前：GET /api/proxy?districtCode=SKW&action=proxyDebug        ← 唔需要任何登入
+      → { apiKeyFound: true, apiKeyPrefix: "ak_REA...", apiKeyLength: 30,
+          allEnvKeys: [...], apiBase: "https://script.google.com/..." }
+之後：GET  → 403（已移出公開 GET 白名單）
+      POST /api/proxy { action:'proxyDebug', token }  ← 要有效登入 + 超管／SYSADMIN
+      → { apiKeyFound: true, apiBaseHost: "script.google.com", envKeysConfigured: [...] }
+         （唔再回任何 key 字元、唔回 key 長度、唔回完整上游網址）
+```
+`apiKeyFound: true` 本身未至於洩漏 key（只得 3 個字元前綴 ＋ 長度），
+但配合 `apiBase` 就幫攻擊者確認「呢個區有冇配 key、去邊個 Apps Script」，
+對偵察有幫助，屬應該收嘅資訊。**呢個唔喺原 issue 範圍，係我實測時順手發現。**
+
+**(2) `/venue-regs` 代借表單會列出「已停用」場地（本次改動引入，已修）**
+
+公開 `listVenues_` 會濾走 `active=FALSE`；新改嘅管理版 `getVenues_` **唔會**（回原表）。
+原本 `/venue-regs` 兩處 dropdown 都用同一份清單，改用 `getVenues` 之後停用場地會出現喺
+「代借」同「改申請」表單，等於可以為停用場地建立申請（後台 `submitVenueRequest_` 唔會再驗 active）。
+
+修法：管理**清單**照舊顯示停用場地（方便重新啟用），但兩處 dropdown 改用
+`activeVenues`（`active !== 'FALSE'`），同舊行為一致。
+
 ### 未做／已知限制（不在本次範圍）
 
 - `submitActivityNotice` 本身仍然係**匿名可寫**（成員系統設計如此）。本輪只收窄「讀」，
@@ -98,6 +126,16 @@ action，就會即刻外洩。現在加三張表（`app/api/proxy/route.ts`）�
 1. 備份 Sheet。
 2. 貼 `gs/Code.gs`（v4.39.0）→ 執行 `setupSheets()`（本次**冇**新增表／欄，只係安全起見）。
 3. 重新部署 Web App（沿用原 `/exec`）。
-4. 部署前後前端（`/api/proxy` 白名單 + `ActivityNoticesPanel` 改用 `getActivityNotices`
-   + `/venue-regs` 改用 `getVenues`）。**兩邊要一齊上**：新前端配舊 GS 仍然可行
-   （舊 GS 冇 `getActivityNotices` 會回「未知的 action」，所以請一齊部署）。
+4. 部署前端（`/api/proxy` 白名單 + `ActivityNoticesPanel` 改用 `getActivityNotices`
+   + `/venue-regs` 改用 `getVenues`）。
+
+**部署次序（已實測，兩個方向都唔會爛）**：
+
+| 次序 | 結果 |
+|---|---|
+| 先 GS 後前端 | ✅ 舊前端叫 `listActivityNotices` 只會拿到公開欄位（唔會報錯，但管理員暫時睇唔到領袖聯絡方法） |
+| 先前端後 GS | ✅ `getActivityNotices`／`getVenues` 喺 **v4.29.0 起**已經存在（已核對全部 gs/releases 快照），舊 GS 亦會正常回傳 |
+
+> 註：早前版本嘅 CHANGELOG 曾寫「舊 GS 冇 `getActivityNotices`，所以請一齊部署」，
+> 經實測核對 v4.29.0／v4.30.0／v4.32.0／v4.33.0／v4.35.0／v4.36.0 全部快照後已更正 ——
+> 兩個 action 一直都喺 doGet 路由表，只係回完整欄位／回 active=FALSE 場地。

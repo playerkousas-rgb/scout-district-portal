@@ -13,7 +13,7 @@ import { DISTRICTS } from '@/lib/district';
  * 
  * GET: /api/proxy?districtCode=SKW&action=xxx&...
  * POST: /api/proxy (body: { districtCode, action, ... })
- * Debug: /api/proxy?districtCode=SKW&action=proxyDebug
+ * Debug: POST /api/proxy { districtCode, action:'proxyDebug', token }（v4.39.0 起要登入）
  */
 
 export const runtime = 'nodejs';
@@ -50,7 +50,8 @@ const GET_ACTIONS = new Set([
   'listAnnouncements',
   'listDistrictTroops',
   'listPublicWarrants',    // doGet 管理段落內，但本身唔食 token；成員系統公開委任書名單用
-  'proxyDebug',            // 部署診斷（只回 key 是否存在，唔回 key 本身）
+  // ⚠️ proxyDebug 已由 v4.39.0 移出公開 GET：改為 POST + 必須有效登入 token
+  //    （之前任何人打 GET 就讀到 apiKey 頭 6 個字元、key 長度、上游 apiBase）。
 
   // ── ② 本管理系統自己嘅 GET，全部【一定要 token】──
   // 呢批唔可以一刀切 403（管理系統整個前端靠 GET 讀資料）。後台每個 action
@@ -153,6 +154,8 @@ const POST_ACTIONS = new Set([
   'saveStaff', 'deleteStaff',
   // 後台 doPost 內同樣存在嘅 read-only action（前端用 POST 呼叫）
   'getLockList',
+  // 部署診斷（v4.39.0：由公開 GET 搬過嚟，必須帶有效登入 token）
+  'proxyDebug',
 ]);
 
 /**
@@ -245,17 +248,6 @@ export async function GET(request: NextRequest) {
   const envVarName = `PORTAL_${districtCode}_APIKEY`;
   const apiKey = process.env[envVarName] || '';
 
-  if (action === 'proxyDebug') {
-    return NextResponse.json({
-      ok: true, debug: true,
-      districtCode, districtName: district.name,
-      envVarName, apiKeyFound: !!apiKey,
-      apiKeyPrefix: apiKey ? apiKey.substring(0, 6) + '...' : '(empty)',
-      apiKeyLength: apiKey.length,
-      allEnvKeys: Object.keys(process.env).filter(k => k.startsWith('PORTAL_') && !/MASTER_(PASSWORD|BRIDGE_SECRET)$/.test(k)),
-      apiBase: apiBaseFor(district),
-    });
-  }
 
   if (!apiKey) {
     return NextResponse.json({
@@ -334,6 +326,30 @@ export async function POST(request: NextRequest) {
       ok: false,
       error: `District API Key not set (need env var ${envVarName}), please contact platform admin`,
     }, { status: 500 });
+  }
+
+  // 部署診斷（v4.39.0）：由公開 GET 搬過嚟，必須帶有效登入 token，且唔會回 key 片段。
+  if (action === 'proxyDebug') {
+    const token = typeof rest.token === 'string' ? rest.token : '';
+    if (!token) return noStoreJson({ ok: false, error: '需要登入' }, 401);
+    let session: any = null;
+    try {
+      const check = await fetch(`${apiBaseFor(district)}?action=verify&token=${encodeURIComponent(token)}&apiKey=${encodeURIComponent(apiKey)}`, { cache: 'no-store' });
+      const body = await check.json();
+      session = body && body.ok ? body.data : null;
+    } catch { session = null; }
+    // 只限超管／維護身份睇部署診斷
+    const trusted = !!session && (session.isAdmin === true || String(session.role || '').toUpperCase() === 'SYSADMIN');
+    if (!trusted) return noStoreJson({ ok: false, error: '沒有權限' }, 403);
+    return noStoreJson({
+      ok: true, debug: true,
+      districtCode, districtName: district.name,
+      envVarName, apiKeyFound: !!apiKey,
+      // ⚠️ 唔回 apiKey 任何字元、唔回 key 長度、唔回上游完整網址
+      apiBaseHost: (() => { try { return new URL(apiBaseFor(district)).host; } catch { return '(invalid)'; } })(),
+      envKeysConfigured: Object.keys(process.env)
+        .filter(k => k.startsWith('PORTAL_') && !/MASTER_(PASSWORD|BRIDGE_SECRET)$/.test(k)).sort(),
+    });
   }
 
   // sheep 密碼只由 Vercel runtime 驗證。Apps Script 只收到短效、一次性的 HMAC 授權，

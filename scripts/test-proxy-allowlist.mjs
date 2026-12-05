@@ -274,6 +274,20 @@ await check('⑤b 白名單以內管理 POST（getVenueLockConfig）→ 200，to
   assert.equal(sent.token, 'tok-123');
 });
 
+await check('⑤d proxyDebug 由公開 GET 搬去 POST：GET → 403；POST 無 token → 401', async () => {
+  received.length = 0;
+  const g = await GET(getReq('districtCode=SKW&action=proxyDebug'));
+  assert.equal(g.status, 403, '公開 GET 唔應該再讀到部署診斷');
+  assert.deepEqual(g.payload, { ok: false, error: '此 proxy 不允許使用該 action。' });
+  assert.equal(received.length, 0);
+  // 回應唔可以有任何 key 片段
+  assert.ok(!/ak_|apiKeyPrefix|apiKeyLength/.test(JSON.stringify(g.payload)));
+
+  const p = await POST(postReq({ districtCode: 'SKW', action: 'proxyDebug' }));
+  assert.equal(p.status, 401, 'POST 無 token 應回 401');
+  assert.ok(!/ak_|apiKeyPrefix|apiKeyLength/.test(JSON.stringify(p.payload)), '唔准回 key 片段／長度');
+});
+
 await check('⑤c login（sheep 維護帳戶）唔會因為白名單而 403', async () => {
   received.length = 0;
   const res = await POST(postReq({ districtCode: 'SKW', action: 'login', email: 'sheep', password: 'x' }));
