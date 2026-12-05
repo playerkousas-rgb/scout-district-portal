@@ -1211,7 +1211,18 @@ export function demoCall(action: string, payload: AnyObj, method: 'GET' | 'POST'
     }
 
     // ── 活動知會 ──
+    // v4.39.0 PDPO：公開 listActivityNotices 只回公開欄位；
+    // 管理系統（要睇領袖聯絡方法）用 getActivityNotices。
     case 'listActivityNotices': {
+      return ok(d.activityNotices.map(x => ({
+        id: x.id, refCode: x.refCode, year: x.year, section: x.section, sections: (x as AnyObj).sections || x.section || '',
+        nature: x.nature, troop: x.troop, activityName: x.activityName,
+        startDateTime: x.startDateTime, endDateTime: x.endDateTime, location: x.location,
+        membersCount: x.membersCount, leadersCount: x.leadersCount, parentsCount: x.parentsCount,
+        submittedAt: x.submittedAt,
+      })));
+    }
+    case 'getActivityNotices': {
       const r = requireUser(token, 2); if (isErr(r)) return r;
       return ok(d.activityNotices);
     }
