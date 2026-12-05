@@ -4,3 +4,4 @@ out/
 dist/
 *.tsbuildinfo
 .DS_Store
+.proxy-test-stub/

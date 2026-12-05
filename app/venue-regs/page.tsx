@@ -138,13 +138,15 @@ export default function VenueRegsPage() {
     setError('');
     const tasks: [
       Promise<Awaited<ReturnType<typeof api.getVenueBookings>>>,
-      Promise<Awaited<ReturnType<typeof api.listVenues>>>,
+      Promise<Awaited<ReturnType<typeof api.getVenues>>>,
       Promise<Awaited<ReturnType<typeof api.health>>>,
       Promise<Awaited<ReturnType<typeof api.getVenueLockConfig>> | null>,
       Promise<Awaited<ReturnType<typeof api.getTeamupCalendarUrl>> | null>,
     ] = [
       api.getVenueBookings(s.token),
-      api.listVenues(),
+      // v4.39.0：公開 listVenues 已剝走 scienerLockId，管理頁改用要 token 嘅 getVenues，
+      // 否則「🔒 專屬鎖」一欄會全部顯示「未綁鎖」。
+      api.getVenues(s.token),
       api.health(),
       canApproveHq(s) ? api.getVenueLockConfig(s.token) : Promise.resolve(null),
       canApproveHq(s) ? api.getTeamupCalendarUrl() : Promise.resolve(null),

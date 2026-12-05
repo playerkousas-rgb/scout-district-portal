@@ -277,7 +277,10 @@ export const api = {
     callPost('setCircularStatus', { token, id, status }),
 
   // 借場（申請由 member-portal 公開端提交；呢度做一條龍審批＋製電子鎖匙＋回傳）
+  /** 公開場地清單（匿名，唔含 scienerLockId — v4.39.0 PDPO 收窄） */
   listVenues: (): Promise<ApiResult<Venue[]>> => callGet('listVenues'),
+  /** 管理系統場地清單：要 token（canVenue／venueReg 權限），連 scienerLockId */
+  getVenues: (token: string): Promise<ApiResult<Venue[]>> => callGet('getVenues', { token }),
   getLockList: (token: string): Promise<ApiResult<{
     apiBase: string;
     configuredLockId: string;
@@ -331,8 +334,13 @@ export const api = {
     callPost('deleteItem', { token, itemId }),
 
   // 知會
+  /** ★ 公開投影（v4.39.0 PDPO）：匿名 GET 只回活動資料，唔回領袖姓名／電話／電郵／備註。
+   *  管理系統（要睇完整資料）請用 getActivityNotices（要 token）。 */
   listActivityNotices: (params: Record<string, string> = {}): Promise<ApiResult<ActivityNotice[]>> =>
     callGet('listActivityNotices', params),
+  /** 管理系統用：登入＋旅團「活動知會」卡權限 → 完整欄位（含領袖聯絡方法） */
+  getActivityNotices: (token: string): Promise<ApiResult<ActivityNotice[]>> =>
+    callGet('getActivityNotices', { token }),
   submitActivityNotice: (data: Record<string, string>): Promise<ApiResult<{ refCode: string }>> =>
     callPost('submitActivityNotice', data),
   deleteActivityNotice: (token: string, id: string): Promise<ApiResult<{ deleted: boolean }>> =>

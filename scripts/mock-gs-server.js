@@ -327,7 +327,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, '127.0.0.1', () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n🧪 mock Apps Script 後台：http://127.0.0.1:${PORT}/exec`);
   console.log('   登入（僅本機）：sheep / LOCAL_MOCK_LOGIN_NOT_FOR_REAL_USE');
 console.log('   Vercel env（僅本機）：PORTAL_SKW_MASTER_PASSWORD=LOCAL_MOCK_LOGIN_NOT_FOR_REAL_USE');
