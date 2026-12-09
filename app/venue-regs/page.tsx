@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { useRequireCard } from '@/lib/cardAccess';
+import { useRequireCardAccess } from '@/lib/cardAccess';
 import { useDistrict } from '@/lib/useDistrict';
 import { canApproveHq } from '@/lib/accountRoles';
 import type {
@@ -82,8 +82,11 @@ function buildWhatsAppPasscodeUrl(b: VenueBooking): string {
 }
 
 export default function VenueRegsPage() {
-  const session = useRequireCard('venueReg');
+  const { session, access } = useRequireCardAccess('venueReg');
   const { districtCode } = useDistrict();
+  // 卡片「✏️」代表可執行電子鎖批核；「👁」只讀，沒有卡片則 hook 會導回主控台。
+  const canApprove = access === 'edit';
+  // 電子鎖／Teamup 設定仍只供原有 DDC 或以上帳戶管理。
   const hq = canApproveHq(session);
 
   const [bookings, setBookings] = useState<VenueBooking[]>([]);
@@ -534,9 +537,9 @@ export default function VenueRegsPage() {
       <h1 className="page-title">🏛 場地借用審批（一鍵製鎖匙＋回傳）</h1>
       <p className="page-sub">
         申請人於 member-portal 填表 → Google Sheet <code>VenueBookings</code> ＋ Teamup「申請中」。
-        {hq
-          ? ' 點「⚡ 一鍵批准」即自動連接電子鎖寫入限時密碼、轉紅 Teamup 日曆、電郵申請人，並將密碼及鎖記錄編號回傳至本頁與 Sheet。'
-          : ' 你可以確認（唔設鎖）、編輯、拒絕；一鍵製作電子鎖匙需 DDC 或以上權限。'}
+        {canApprove
+          ? ' 卡片有「✏️」管理權限即可點「⚡ 一鍵批准」：系統會連接電子鎖寫入限時密碼、轉紅 Teamup 日曆、電郵申請人，並回傳密碼及鎖記錄編號。'
+          : ' 卡片有「👁」查閱權限只可查看；沒有卡片權限則不會顯示本頁。只有「✏️」管理權限可確認、編輯、拒絕及一鍵製作電子鎖匙。'}
       </p>
 
       {gsNeedsUpgrade && (
@@ -575,7 +578,7 @@ export default function VenueRegsPage() {
       {error && (
         <div className="err" style={{ marginBottom: 12 }}>
           <div>{error}</div>
-          {failedBooking && hq && (
+          {failedBooking && canApprove && (
             <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="mini-btn" disabled={busy} onClick={() => setShowCfgPanel(true)}>
                 ⚙️ 打開電子鎖設定排查
@@ -1024,7 +1027,7 @@ export default function VenueRegsPage() {
                   </span>
 
                   <div className="user-actions" style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-                    {isPending && hq && (
+                    {isPending && canApprove && (
                       <>
                         <button className="btn-sm" disabled={busy} onClick={() => approveWithKey(b, false)}>
                           ⚡ 一鍵批准（製鎖匙＋回傳）
@@ -1034,18 +1037,12 @@ export default function VenueRegsPage() {
                         </button>
                       </>
                     )}
-                    {isPending && !hq && (
-                      <button className="mini-btn" disabled={busy} onClick={() => confirmOnly(b)}>
-                        ✅ 確認（唔設鎖）
-                      </button>
-                    )}
-
-                    {isApprovedLike && hq && !hasRealKey && (
+                    {isApprovedLike && canApprove && !hasRealKey && (
                       <button className="btn-sm" disabled={busy} onClick={() => approveWithKey(b, true)}>
                         🔑 補發電子鎖匙
                       </button>
                     )}
-                    {isApprovedLike && hq && hasRealKey && (
+                    {isApprovedLike && canApprove && hasRealKey && (
                       <button className="mini-btn" disabled={busy} onClick={() => approveWithKey(b, true)}>
                         🔄 重製鎖匙
                       </button>
