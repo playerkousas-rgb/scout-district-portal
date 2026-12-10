@@ -274,6 +274,19 @@ await check('⑤b 白名單以內管理 POST（getVenueLockConfig）→ 200，to
   assert.equal(sent.token, 'tok-123');
 });
 
+await check('⑤c 一鍵開鎖 POST action 在白名單內，帶登入 token 並由伺服器注入 API Key', async () => {
+  received.length = 0;
+  const res = await POST(postReq({
+    districtCode: 'SKW', action: 'venueUnlock', token: 'venue-manager-token', apiKey: 'browser-key-must-be-ignored',
+  }));
+  assert.equal(res.status, 200);
+  assert.equal(received.length, 1);
+  const sent = JSON.parse(received[0].body);
+  assert.equal(sent.action, 'venueUnlock');
+  assert.equal(sent.token, 'venue-manager-token');
+  assert.equal(sent.apiKey, 'test-api-key-not-real', '鎖 API Key 只能由伺服器端注入');
+});
+
 await check('⑤d proxyDebug 由公開 GET 搬去 POST：GET → 403；POST 無 token → 401', async () => {
   received.length = 0;
   const g = await GET(getReq('districtCode=SKW&action=proxyDebug'));

@@ -344,6 +344,12 @@ export interface VenueLockInfo {
   hasGateway: boolean;
   electricQuantity?: number;
 }
+export interface VenueUnlockResult {
+  lockId?: string;
+  apiBase?: string;
+  simulated?: boolean;
+  msg?: string;
+}
 export interface VenueLockConfigStatus {
   version: string;
   clientId: string;

@@ -140,6 +140,8 @@ const ttlockState = {
   addedPwds: [],
   existingPwds: [],
   changedPwds: [],
+  unlockAttempts: [],
+  returnUnlockAmbiguousOnce: false,
 };
 const teamupEvents = {};
 const teamupState = { failNextCreate: false, failNextOverlap: false, failNextUpdate: false, failNextDelete: false, failDeleteCount: 0, throwNextDelete: false, failNextApprovedList: false };
@@ -250,6 +252,21 @@ const ctx = {
             { lockId: 170488, lockAlias: 'SKW 1704 大門鎖', lockMac: 'AA:11:22:33:44:55', hasGateway: 1, electricQuantity: 92 },
           ],
         });
+      }
+
+      if (/\/v3\/lock\/unlock$/.test(url)) {
+        const p = parseFormPayload(opt.payload);
+        assert.strictEqual(url, 'https://euapi.ttlock.com/v3/lock/unlock');
+        assert.strictEqual(p.accessToken, 'tok-eu-valid');
+        assert.strictEqual(p.lockId, '170488');
+        assert.ok(Number(p.date) > 0, '開鎖指令需包含毫秒時間戳');
+        ttlockState.unlockAttempts.push({ ...p });
+        if (ttlockState.gatewayOffline) return reply(200, { errcode: -2012, errmsg: 'lock is not connected to any gateway' });
+        if (ttlockState.returnUnlockAmbiguousOnce) {
+          ttlockState.returnUnlockAmbiguousOnce = false;
+          return reply(200, {});
+        }
+        return reply(200, { errcode: 0 });
       }
 
       if (/\/v3\/lock\/listKeyboardPwd$/.test(url)) {
@@ -452,6 +469,29 @@ const loginRes = callPost('proxyMasterLogin', { assertion, signature: bridgeSign
 assert.strictEqual(loginRes.ok, true, '維護管理員應成功登入');
 const token = loginRes.data.token;
 
+// 一般 ADC 即使登入有效，無 canVenue 場地管理權時亦不可觸發任何門鎖 API。
+ctx.appendRowObj_(sheets.Users, {
+  email: 'adc-without-venue@example.test', displayName: '無場地權限測試', role: 'ADC_SCOUT', active: 'TRUE',
+});
+const noVenueToken = ctx.makeToken_('adc-without-venue@example.test', 'ADC_SCOUT', 1, 'users');
+const deniedUnlock = callPost('venueUnlock', { token: noVenueToken });
+assert.strictEqual(deniedUnlock.ok, false, '無 canVenue 權限帳戶不得開鎖');
+assert.ok(deniedUnlock.error.includes('沒有此功能'), '應清楚回報沒有場地權限');
+assert.strictEqual(ttlockState.unlockAttempts.length, 0, '權限拒絕時不可呼叫 TTLock');
+
+// 普通 STAFF（非超管／非 DDC）在預設權限矩陣有場地批核 edit 權，應與 DDC 一樣可用 venueUnlock。
+ctx.appendRowObj_(sheets.Users, {
+  email: 'venue-staff@example.test', displayName: '場地批核職員測試', role: 'STAFF', active: 'TRUE',
+});
+const venueStaffToken = ctx.makeToken_('venue-staff@example.test', 'STAFF', 1, 'users');
+const venueStaffCards = callGet('getCards', { token: venueStaffToken });
+assert.strictEqual(venueStaffCards.ok, true);
+assert.strictEqual(venueStaffCards.data.find(card => card.cardId === 'venueReg')?.access, 'edit',
+  '一般 STAFF 測試帳戶必須有場地批核 edit 權');
+const staffApproveProbe = callPost('approveVenueBooking', { token: venueStaffToken, id: 'missing-venue-booking' });
+assert.strictEqual(staffApproveProbe.error, '找不到申請',
+  'STAFF 測試帳戶必須先通過與批核相同的 canVenue 權限檢查');
+
 const h0 = callGet('getHealthCheck');
 assert.strictEqual(h0.ok, true);
 assert.strictEqual(h0.data.version, '4.39.0');
@@ -635,6 +675,36 @@ assert.strictEqual(bindRes.data.ttlockReady, true);
 assert.strictEqual(bindRes.data.clientSecretSet, true, '留空 Secret 不可洗走舊值');
 assert.strictEqual(bindRes.data.passwordSet, true, '留空 Password 不可洗走舊值');
 assert.strictEqual(bindRes.data.boundVenues, 1, '應一鍵同步 Lock ID 至現有場地');
+
+// 4b. 一鍵開鎖：非 DDC 的 STAFF 批核者亦可用；只對預設門鎖送指令，且必須收到明確成功碼。
+const unlocksBefore = ttlockState.unlockAttempts.length;
+const unlockRes = callPost('venueUnlock', { token: venueStaffToken });
+assert.strictEqual(unlockRes.ok, true, '有場地批核 edit 權的 STAFF 應可一鍵開鎖：' + JSON.stringify(unlockRes));
+assert.strictEqual(unlockRes.data.lockId, '170488');
+assert.strictEqual(unlockRes.data.apiBase, 'https://euapi.ttlock.com');
+assert.strictEqual(ttlockState.unlockAttempts.length, unlocksBefore + 1);
+assert.strictEqual(ttlockState.unlockAttempts.at(-1).lockId, '170488');
+
+ttlockState.gatewayOffline = true;
+const offlineUnlock = callPost('venueUnlock', { token });
+assert.strictEqual(offlineUnlock.ok, false, 'Gateway 離線時不可假報開鎖成功');
+assert.ok(/Gateway|網關/.test(offlineUnlock.error));
+ttlockState.gatewayOffline = false;
+
+ttlockState.returnUnlockAmbiguousOnce = true;
+const ambiguousUnlock = callPost('venueUnlock', { token });
+assert.strictEqual(ambiguousUnlock.ok, false, 'TTLock 空回應不可當開鎖成功');
+assert.ok(ambiguousUnlock.error.includes('未回傳明確開鎖結果'));
+
+const disableUnlockRes = callPost('saveVenueLockConfig', { token, config: { ttlockDisabled: true } });
+assert.strictEqual(disableUnlockRes.ok, true);
+const attemptsBeforeSimulation = ttlockState.unlockAttempts.length;
+const simulatedUnlock = callPost('venueUnlock', { token });
+assert.strictEqual(simulatedUnlock.ok, true);
+assert.strictEqual(simulatedUnlock.data.simulated, true);
+assert.strictEqual(ttlockState.unlockAttempts.length, attemptsBeforeSimulation, '模擬模式不得連接門鎖或發出實體開鎖指令');
+assert.strictEqual(callPost('saveVenueLockConfig', { token, config: { ttlockDisabled: false } }).ok, true);
+console.log('  ✓ 一鍵開鎖：非 DDC STAFF 有批核權可用；無權直呼不會送出指令；預設鎖／Gateway／空回應／模擬模式全部通過');
 
 // 5. 新增欄位需由 GS 再驗證：缺活動名稱／參加人數不得建事件或寫 Sheet
 const venueRowsBeforeInvalid = sheets.VenueBookings._data.length;

@@ -12,7 +12,7 @@
 ## 🏛 借場系統 — 起動步驟（最常要做，照住做就得）
 
 架構：**申請人（member-portal）填表 → 寫入 Google Sheet（pending）＋ Teamup「申請中」事件 →
-區職員喺 `/venue-regs` 點「⚡ 一鍵批准」（TTLock／Sciener 寫入限時密碼 ＋ Teamup 轉色 ＋ 電郵申請人 ＋ 密碼與 `pwdRef` 回傳至 Sheet 及審批頁）。**
+區職員喺 `/venue-regs` 點「⚡ 一鍵批准」（TTLock／Sciener 寫入限時密碼 ＋ Teamup 轉色 ＋ 電郵申請人 ＋ 密碼與 `pwdRef` 回傳至 Sheet 及審批頁）。** 有 `venueReg`「✏️」管理權限的職員，亦可喺同一頁按「🔓 一鍵開鎖」即時遙距開啟 Config 預設門鎖；按鈕會檢查鎖設定，並由 Apps Script 再驗證權限。
 
 對接合約見 [`docs/member-gs-handshake.md`](docs/member-gs-handshake.md)。
 

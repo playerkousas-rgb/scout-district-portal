@@ -265,6 +265,10 @@ check('借場：approve 出入場密碼；公開申請入 pending inbox', () => 
   assert.ok(sub.ok && sub.data.refCode);
   const inbox = demoCall('getPendingInbox', { token: T.adc }, 'GET');
   assert.ok(inbox.data.venue.some((v: any) => v.id === sub.data.id));
+  const unlock = demoCall('venueUnlock', { token: T.adc }, 'POST');
+  assert.ok(unlock.ok && unlock.data.simulated);
+  assert.match(unlock.data.msg, /沒有發送實體開鎖指令/);
+  assert.strictEqual(demoCall('venueUnlock', { token: T.bad }, 'POST').ok, false, '示範開鎖仍須有效登入');
 });
 check('借物資：批次狀態一次過更新兩筆（同一 batchRef）', () => {
   const r = demoCall('setStockBatchStatus', { token: T.adc, batchRef: 'B-26090201', status: 'approved' }, 'POST');
