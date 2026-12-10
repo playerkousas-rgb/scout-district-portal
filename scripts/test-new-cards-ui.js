@@ -65,9 +65,9 @@ function renderPage(file, queue, extraStubs = {}) {
   return render(React.createElement(Page));
 }
 
-function renderDashboard(canUnlock, health, opts = {}) {
-  // HomePage hook order: session, cards, unlock permission/status, then normal dashboard state.
-  const queue = Array(36).fill(undefined);
+function renderDashboard(canUnlock, opts = {}) {
+  // HomePage hook order: session, cards, venueReg edit access, unlock state, then dashboard state.
+  const queue = Array(33).fill(undefined);
   queue[0] = {
     token: 'dashboard-token', email: 'staff@x.org', role: 'STAFF', roleLabel: '職員',
     level: 4, isAdmin: false, mustChangePassword: false,
@@ -75,13 +75,10 @@ function renderDashboard(canUnlock, health, opts = {}) {
   };
   queue[1] = [];
   queue[2] = canUnlock;
-  queue[3] = health;
-  queue[4] = !!opts.healthLoading;
-  queue[5] = opts.healthError || '';
-  queue[6] = !!opts.unlocking;
-  queue[7] = opts.feedback || null;
-  queue[8] = false;
-  queue[9] = '';
+  queue[3] = !!opts.unlocking;
+  queue[4] = opts.feedback || null;
+  queue[5] = false;
+  queue[6] = '';
   const stubs = {
     '@/lib/useDistrict': {
       useDistrict: () => ({ district: { name: '測試區' }, hasDistrict: true, withDistrict: value => value, districtCode: 'TEST' }),
@@ -228,42 +225,36 @@ function renderVenue(access, cfgStatus = readyLockConfig, pageSession = venueSes
   };
   return renderPage('app/venue-regs/page.tsx', queue, stubs);
 }
-const dashboardUnlockReady = renderDashboard(true, readyHealth);
-const dashboardUnlockView = renderDashboard(false, readyHealth);
-const dashboardUnlockNoAdminAccess = renderDashboard(false, readyHealth, {
+const dashboardUnlockAuthorized = renderDashboard(true);
+const dashboardUnlockView = renderDashboard(false);
+const dashboardUnlockAdminOnly = renderDashboard(false, {
   session: { role: 'SYSADMIN', roleLabel: '超級管理員', level: 0, isAdmin: true },
 });
-const dashboardUnlockNoDefaultLock = renderDashboard(true, { ...readyHealth, lockIdSet: false });
-const dashboardUnlockNoCredentials = renderDashboard(true, { ...readyHealth, ttlockConfigured: false });
-const dashboardUnlockSimulation = renderDashboard(true, { ...readyHealth, ttlockDisabled: true });
-const dashboardUnlockChecking = renderDashboard(true, null, { healthLoading: true });
 const venueEditReady = renderVenue('edit');
 const venueViewReady = renderVenue('view');
 
 check('主控台：非 DDC 職員有 venueReg edit 權可用；view 或僅管理員身份不會顯示按鈕', () => {
-  assert.match(dashboardUnlockReady, /<button[^>]*class="admin-btn hero-ghost hero-unlock"[^>]*>🔓 一鍵開鎖<\/button>/);
+  assert.match(dashboardUnlockAuthorized, /<button[^>]*class="admin-btn hero-ghost hero-unlock"[^>]*>🔓 一鍵開鎖<\/button>/);
   assert.doesNotMatch(dashboardUnlockView, /🔓 一鍵開鎖/);
-  assert.doesNotMatch(dashboardUnlockNoAdminAccess, /🔓 一鍵開鎖/);
+  assert.doesNotMatch(dashboardUnlockAdminOnly, /🔓 一鍵開鎖/);
 });
 check('主控台：一鍵開鎖控制位於 Hero，場地審批頁已移除該控制', () => {
-  const heroStart = dashboardUnlockReady.indexOf('<section class="dash-hero">');
-  const heroEnd = dashboardUnlockReady.indexOf('</section>', heroStart);
-  const buttonAt = dashboardUnlockReady.indexOf('🔓 一鍵開鎖');
+  const heroStart = dashboardUnlockAuthorized.indexOf('<section class="dash-hero">');
+  const heroEnd = dashboardUnlockAuthorized.indexOf('</section>', heroStart);
+  const buttonAt = dashboardUnlockAuthorized.indexOf('🔓 一鍵開鎖');
   assert.ok(heroStart >= 0 && buttonAt > heroStart && buttonAt < heroEnd, '開鎖掣必須在 HERO 內');
   assert.ok(venueEditReady.includes('主控台 Hero'));
   assert.doesNotMatch(venueEditReady, /🔓 一鍵開鎖/);
   assert.doesNotMatch(venueViewReady, /🔓 一鍵開鎖/);
 });
-check('主控台：缺少預設鎖、TTLock 帳密或模擬模式時，按鈕停用並保留安全提示', () => {
-  [dashboardUnlockNoDefaultLock, dashboardUnlockNoCredentials, dashboardUnlockSimulation, dashboardUnlockChecking].forEach(html => {
-    assert.match(html, /<button[^>]*disabled=""[^>]*>🔓 一鍵開鎖<\/button>/);
-  });
-  assert.ok(dashboardUnlockNoDefaultLock.includes('場地專屬鎖不適用於此按鈕'));
-  assert.ok(dashboardUnlockNoCredentials.includes('TTLock 帳密未就緒'));
-  assert.ok(dashboardUnlockSimulation.includes('不會發送實體開鎖指令'));
-  assert.ok(dashboardUnlockChecking.includes('正在確認預設門鎖設定'));
+check('主控台：權限到位即顯示並啟用按鈕，不額外等待門鎖健康檢查', () => {
+  assert.doesNotMatch(dashboardUnlockAuthorized, /<button[^>]*class="admin-btn hero-ghost hero-unlock"[^>]*disabled=/);
+  assert.doesNotMatch(dashboardUnlockAuthorized, /正在確認預設門鎖設定/);
+  const source = fs.readFileSync(path.join(root, 'app/page.tsx'), 'utf8');
+  assert.doesNotMatch(source, /api\.health\(\)/);
+  assert.doesNotMatch(source, /venueUnlockReady|venueUnlockStatusLoading/);
 });
-check('主控台：使用 typed venueUnlock API 並在開鎖前確認現場安全；權限只從新鮮 venueReg 卡片讀取', () => {
+check('主控台：呼叫 typed venueUnlock API、保留現場安全確認，並以新鮮 venueReg edit 權限判斷', () => {
   const source = fs.readFileSync(path.join(root, 'app/page.tsx'), 'utf8');
   assert.ok(source.includes('api.venueUnlock(session.token)'));
   assert.ok(source.includes('現場安全並有人看守'));
