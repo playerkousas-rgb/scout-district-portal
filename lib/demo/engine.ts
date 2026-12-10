@@ -1113,6 +1113,15 @@ export function demoCall(action: string, payload: AnyObj, method: 'GET' | 'POST'
         ],
       });
     }
+    case 'venueUnlock': {
+      const r = requireUser(token, 2); if (isErr(r)) return r;
+      return ok({
+        lockId: String(d.config.scienerLockId || '900001'),
+        apiBase: 'demo://lock-service',
+        simulated: true,
+        msg: '示範版：已模擬開鎖，沒有發送實體開鎖指令。',
+      });
+    }
     case 'getVenueLockConfig': {
       const r = requireUser(token, 2); if (isErr(r)) return r;
       const activeVenues = d.venues.filter(v => v.active !== 'FALSE');

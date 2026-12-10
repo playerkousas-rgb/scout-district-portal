@@ -107,9 +107,10 @@ check('連結：兩個身份都有「複製網址」，而且連結係新分頁�
 
 // ── 📅 重要日期 ──
 const KEY_DATES = [
-  { id: 'kd-1', title: '青少年委員會會議', dateText: '9Nov2026', startDate: '2026-11-09', endDate: '2026-11-09', precision: 'day' },
-  { id: 'kd-2', title: 'HKIR Retreat', dateText: '17-18Apr2027', startDate: '2027-04-17', endDate: '2027-04-18', precision: 'day' },
-  { id: 'kd-3', title: '區大露營', dateText: '2027', startDate: '2027-01-01', endDate: '2027-12-31', precision: 'year' },
+  // 遠期固定測試日期，避免測試跨過 2026-11 後將「將來日期」誤判為已過期。
+  { id: 'kd-1', title: '青少年委員會會議', dateText: '9Nov2099', startDate: '2099-11-09', endDate: '2099-11-09', precision: 'day' },
+  { id: 'kd-2', title: 'HKIR Retreat', dateText: '17-18Apr2099', startDate: '2099-04-17', endDate: '2099-04-18', precision: 'day' },
+  { id: 'kd-3', title: '區大露營', dateText: '2099', startDate: '2099-01-01', endDate: '2099-12-31', precision: 'year' },
   { id: 'kd-4', title: '地域執委會會議', dateText: '25Aug2020', startDate: '2020-08-25', endDate: '2020-08-25', precision: 'day' },
   { id: 'kd-5', title: '區執委會會議', dateText: '待定', startDate: '', endDate: '', precision: 'none' },
 ];
@@ -126,8 +127,8 @@ check('重要日期：將來同未定日期顯示，過咗期嘅收埋（撳「�
 });
 
 check('重要日期：日期顯示返人睇得明嘅格式（含跨日範圍同年份）', () => {
-  assert.ok(/2026/.test(kdView) && /2027/.test(kdView));
-  assert.ok(kdView.includes('17') && kdView.includes('18'), '17-18Apr2027 要顯示到兩日');
+  assert.ok(/2099/.test(kdView), '將來日期要包含年份');
+  assert.ok(kdView.includes('17') && kdView.includes('18'), '17-18Apr2099 要顯示到兩日');
   assert.ok(/待定|未定/.test(kdView), '未定日期要有提示');
 });
 
@@ -170,6 +171,43 @@ check('實體密碼：👁 冇加／✏️／🗑 掣，✏️ 先有；兩者�
   assert.ok(pcEdit.includes('＋ 加密碼'));
   assert.ok(pcEdit.includes('>✏️</button>') && pcEdit.includes('>🗑</button>'));
   assert.ok(pcView.includes('📋 複製'));
+});
+
+// ── 🏛 場地借用：即時一鍵開鎖 ──
+const venueSession = { token: 'venue-token', email: 'manager@x.org', role: 'DDC_ADMIN', level: 2 };
+const readyHealth = { version: '4.39.0', ttlockConfigured: true, lockIdSet: true, ttlockDisabled: false };
+const readyLockConfig = {
+  version: '4.39.0', clientIdSet: true, clientSecretSet: true, usernameSet: true, passwordSet: true,
+  lockId: '170488', lockIdSet: true, ttlockDisabled: false, ttlockReady: true,
+  teamupReady: true, sheetHasPasscodeCol: true, sheetHasPwdRefCol: true, pwdMode: 'phone4', venuesWithLockCount: 1,
+};
+function renderVenue(access, cfgStatus = readyLockConfig, pageSession = venueSession) {
+  const queue = [[], [], readyHealth, cfgStatus, undefined, undefined, undefined, false];
+  const stubs = {
+    '@/lib/cardAccess': {
+      useRequireCardAccess: () => ({ session: pageSession, access, checking: false, error: '', retry() {} }),
+    },
+  };
+  return renderPage('app/venue-regs/page.tsx', queue, stubs);
+}
+const venueEditReady = renderVenue('edit');
+const venueViewReady = renderVenue('view');
+const venueStaffEditReady = renderVenue('edit', null, { token: 'staff-token', email: 'staff@x.org', role: 'STAFF', level: 4 });
+const venueEditNoDefaultLock = renderVenue('edit', { ...readyLockConfig, lockId: '', lockIdSet: true, venuesWithLockCount: 1 });
+const venueEditSimulation = renderVenue('edit', { ...readyLockConfig, ttlockDisabled: true });
+
+check('場地：一鍵開鎖只對「✏️」管理權限顯示，非 DDC 職員有 edit 權亦可用', () => {
+  assert.match(venueEditReady, /<button[^>]*>🔓 一鍵開鎖<\/button>/);
+  assert.doesNotMatch(venueViewReady, /<button[^>]*>🔓 一鍵開鎖<\/button>/);
+  assert.match(venueStaffEditReady, /<button[^>]*>🔓 一鍵開鎖<\/button>/);
+});
+check('場地：需已設定預設 Lock ID；只有場地專屬鎖時按鈕保持停用並說明原因', () => {
+  assert.match(venueEditNoDefaultLock, /<button[^>]*disabled=""[^>]*>🔓 一鍵開鎖<\/button>/);
+  assert.ok(venueEditNoDefaultLock.includes('場地專屬鎖不適用於此按鈕'));
+});
+check('場地：ttlockDisabled 模擬模式不得啟用實體開鎖掣', () => {
+  assert.match(venueEditSimulation, /<button[^>]*disabled=""[^>]*>🔓 一鍵開鎖<\/button>/);
+  assert.ok(venueEditSimulation.includes('不會發送實體開鎖指令'));
 });
 
 // ── 共通 ──

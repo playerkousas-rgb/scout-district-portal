@@ -7398,9 +7398,15 @@ function venueUnlock_(token) {
     });
     var data;
     try { data = JSON.parse(res.getContentText()); } catch (e) { data = { errmsg: res.getContentText().slice(0, 160) }; }
-    var httpOk = res.getResponseCode() >= 200 && res.getResponseCode() < 300;
-    var apiOk = !data || data.errcode === undefined || Number(data.errcode) === 0;
-    if (httpOk && apiOk) {
+    var statusCode = res.getResponseCode();
+    var httpOk = statusCode >= 200 && statusCode < 300;
+    if (!httpOk) return err('TTLock 開門失敗（HTTP ' + statusCode + '）：' + explainTtlockError_(data));
+    // 開鎖屬即時實體操作；只接受 TTLock 明確回傳 errcode=0，唔可以將空回應／解析失敗當成功。
+    if (!data || typeof data !== 'object' || data.errcode === undefined) {
+      var detail = data && data.errmsg ? '（' + String(data.errmsg).slice(0, 160) + '）' : '';
+      return err('TTLock 未回傳明確開鎖結果' + detail + '；無法確認指令是否已執行，請先檢查門鎖狀態再重試。');
+    }
+    if (Number(data.errcode) === 0) {
       return ok({ ok: true, apiBase: conn.apiBase, lockId: c.lockId });
     }
     return err('TTLock 開門失敗：' + explainTtlockError_(data));

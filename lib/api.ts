@@ -7,7 +7,7 @@ import { DISTRICT_STORAGE_KEY } from './district.ts';
 import type {
   ApiResult, UserSession, CardDef, DistrictConfig, PermsBundle, AccessLevel,
   SystemState, RegistryBundle, PluginItem, RoleDef, PortalUser, BatchUserInput,
-  CourseLink, Venue, VenueLockInfo, VenueLockConfigStatus, VenueLockConfigInput, VenueApproveResult, BackendHealthInfo,
+  CourseLink, Venue, VenueLockInfo, VenueUnlockResult, VenueLockConfigStatus, VenueLockConfigInput, VenueApproveResult, BackendHealthInfo,
   VenueBooking, StockItem, StockRequest, ActivityNotice, IncidentReport, DelegationBundle,
   Announcement, AwardsBoard, AwardMember, AwardType, Visit, VisitBoard, TroopDirectoryBoard, ScoutUnit, UnitSection,
   TroopContact, TroopContactsBoard, VisitRequest, VisitRequestsBoard,
@@ -286,6 +286,9 @@ export const api = {
     configuredLockId: string;
     locks: VenueLockInfo[];
   }>> => callGet('getLockList', { token }),
+  /** 即時遙距開啟 Config 預設門鎖；後台會重新驗證 canVenue 權限 */
+  venueUnlock: (token: string): Promise<ApiResult<VenueUnlockResult>> =>
+    callPost('venueUnlock', { token }),
   getVenueLockConfig: (token: string): Promise<ApiResult<VenueLockConfigStatus>> =>
     callPost('getVenueLockConfig', { token }),
   saveVenueLockConfig: (token: string, config: VenueLockConfigInput): Promise<ApiResult<VenueLockConfigStatus>> =>

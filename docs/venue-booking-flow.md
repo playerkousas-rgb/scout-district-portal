@@ -29,6 +29,10 @@
    → 喺「拒絕」子日曆建事件（選填子日曆）+ 電郵通知申請人
 ```
 
+## 一鍵開鎖
+
+`/venue-regs` 連線狀態區的「🔓 一鍵開鎖」只會向有 `venueReg`「✏️」管理權限的用戶顯示；「👁」只讀用戶不可使用。開鎖權限跟場地批核權一致，**毋須超管或 DDC 身份**；只有讀取／修改 TTLock 帳密及門鎖設定仍限 DDC 或以上。按鈕透過 `venueUnlock` 呼叫 Apps Script，後端會再次驗證與批核相同的 `canVenue` 權限，而且只開啟 Config 的預設 `SCIENER_LOCK_ID`（唔會按每個場地的 `scienerLockId` 選鎖）。TTLock／Sciener 帳密、預設 Lock ID 未就緒或處於 `ttlockDisabled` 模擬模式時，按鈕會停用並說明原因。成功必須收到明確 `errcode=0`；如回應不明，會提示先檢查門鎖狀態再重試，避免將未知結果當成功。成功訊息只代表 TTLock 確認接收開門指令，不代表已由感應器確認門扇實際打開。
+
 ## Config 金鑰設定（Config 工作表）
 | key | 說明 |
 |---|---|
