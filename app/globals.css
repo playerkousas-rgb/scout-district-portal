@@ -44,8 +44,6 @@ a{color:inherit;text-decoration:none;}
 .admin-btn.hero-unlock{background:#facc15;border-color:#facc15;color:#422006;font-weight:800;}
 .admin-btn.hero-unlock:hover{background:#fde68a;border-color:#fde68a;color:#422006;}
 .admin-btn.hero-unlock:disabled{opacity:.72;cursor:not-allowed;}
-.hero-unlock-status{max-width:210px;color:#dbeafe;font-size:11px;line-height:1.35;}
-.hero-unlock-status.ready{color:#bbf7d0;}
 .hero-unlock-feedback{flex-basis:100%;max-width:320px;font-size:11px;line-height:1.4;text-align:right;}
 .hero-unlock-feedback.ok{color:#bbf7d0;}
 .hero-unlock-feedback.error{color:#fecaca;}
