@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { loadSession, saveSession, clearSession } from '@/lib/session';
 import { useDistrict } from '@/lib/useDistrict';
-import type { UserSession, CardDef } from '@/lib/types';
+import type { UserSession, CardDef, BackendHealthInfo } from '@/lib/types';
 import { dashboardCards, isDashboardShortcut } from '@/lib/dashboardCards';
 import { canManageAccounts } from '@/lib/accountRoles';
 import { canDelegate, isSuper, levelLabel, levelOf } from '@/lib/levels';
@@ -26,12 +26,22 @@ export default function HomePage() {
   const { district, hasDistrict, withDistrict, districtCode } = useDistrict();
   const [session, setSession] = useState<UserSession | null>(null);
   const [cards, setCards] = useState<CardDef[]>([]);
+  // One-click unlock visibility is based on the fresh venueReg access returned by the backend,
+  // never the locally cached dashboard cards.
+  const [venueRegEditAccess, setVenueRegEditAccess] = useState(false);
+  const [venueUnlockHealth, setVenueUnlockHealth] = useState<BackendHealthInfo | null>(null);
+  const [venueUnlockStatusLoading, setVenueUnlockStatusLoading] = useState(false);
+  const [venueUnlockStatusError, setVenueUnlockStatusError] = useState('');
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockFeedback, setUnlockFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   // v4.9.0：自行排列卡片次序（瀏覽器 localStorage，各用戶各自記住）
   const [cardOrder, setCardOrder] = useState<CardOrderMap>({});
   const [reordering, setReordering] = useState(false);
   const dragFrom = useRef<number | null>(null);
+  const activeSessionTokenRef = useRef('');
+  const cardLoadRequestRef = useRef(0);
 
   // 登入表單
   const [email, setEmail] = useState('');
@@ -71,7 +81,11 @@ export default function HomePage() {
   useEffect(() => {
     if (!hasDistrict) return;
     const s = loadSession();
-    if (s) { setSession(s); loadCards(s); }
+    if (s) {
+      activeSessionTokenRef.current = s.token;
+      setSession(s);
+      loadCards(s);
+    }
     try {
       const rememberedEmail = localStorage.getItem(REMEMBER_KEY);
       if (rememberedEmail) setEmail(rememberedEmail);
@@ -103,6 +117,16 @@ export default function HomePage() {
   }, [session]);
 
   async function loadCards(s: UserSession) {
+    if (!s.token || activeSessionTokenRef.current !== s.token) return;
+    const requestId = ++cardLoadRequestRef.current;
+    // Never trust a cached permission to expose a physical unlock control. It is restored only
+    // after the fresh card list below confirms venueReg edit access.
+    setVenueRegEditAccess(false);
+    setVenueUnlockHealth(null);
+    setVenueUnlockStatusLoading(false);
+    setVenueUnlockStatusError('');
+    setUnlockFeedback(null);
+    setUnlocking(false);
     const cacheKey = `sdp_cards_${districtCode || ''}_${s.email || ''}`;
     let hasCached = false;
     try {
@@ -122,8 +146,13 @@ export default function HomePage() {
     setError('');
     try {
       const r = await api.getCards(s.token);
+      if (requestId !== cardLoadRequestRef.current || activeSessionTokenRef.current !== s.token) return;
       // 後台已過濾：隱藏卡片只會回傳俾超管（enabled=false 用作標示）
       if (r.ok && r.data) {
+        const venueRegCard = r.data.find(c => c.cardId === 'venueReg');
+        const canUnlockVenue = venueRegCard?.access === 'edit';
+        setVenueRegEditAccess(canUnlockVenue);
+        if (canUnlockVenue) setVenueUnlockStatusLoading(true);
         try { sessionStorage.setItem(cacheKey, JSON.stringify(r.data)); } catch {}
         const defaults = dashboardCards(r.data, s);
         const saved = loadCardOrder(districtCode || '', s.email || '');
@@ -132,9 +161,41 @@ export default function HomePage() {
       }
       else if (!hasCached) setError(r.error || '無法載入卡片');
     } catch {
-      if (!hasCached) setError('連線失敗：請確認該區後台網址已設定且已部署。');
-    } finally { setLoading(false); }
+      if (requestId === cardLoadRequestRef.current && activeSessionTokenRef.current === s.token && !hasCached) {
+        setError('連線失敗：請確認該區後台網址已設定且已部署。');
+      }
+    } finally {
+      if (requestId === cardLoadRequestRef.current && activeSessionTokenRef.current === s.token) setLoading(false);
+    }
   }
+
+  // Only users with fresh venueReg edit access need the non-sensitive lock readiness flags.
+  useEffect(() => {
+    if (!session?.token || !venueRegEditAccess) {
+      setVenueUnlockHealth(null);
+      setVenueUnlockStatusLoading(false);
+      setVenueUnlockStatusError('');
+      return;
+    }
+
+    let cancelled = false;
+    setVenueUnlockHealth(null);
+    setVenueUnlockStatusLoading(true);
+    setVenueUnlockStatusError('');
+    void (async () => {
+      try {
+        const r = await api.health();
+        if (cancelled) return;
+        if (r.ok && r.data) setVenueUnlockHealth(r.data);
+        else setVenueUnlockStatusError(r.error || '未能確認門鎖設定，請重新載入主控台。');
+      } catch {
+        if (!cancelled) setVenueUnlockStatusError('未能連線確認門鎖設定，請重新載入主控台。');
+      } finally {
+        if (!cancelled) setVenueUnlockStatusLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [districtCode, session?.token, venueRegEditAccess]);
 
   // ── v4.9.0 卡片次序：移動一格 → 存返 localStorage ──
   const persistOrder = useCallback((list: CardDef[], email: string) => {
@@ -192,6 +253,7 @@ export default function HomePage() {
       const r = await api.login(email.trim(), password, remember);
       if (r.ok && r.data) {
         // 記住登入：session 存 localStorage（依區碼分開）；「記住帳號」另存電郵方便下次
+        activeSessionTokenRef.current = r.data.token;
         saveSession(r.data); setSession(r.data); loadCards(r.data);
         try { if (remember) localStorage.setItem(REMEMBER_KEY, email.trim()); else localStorage.removeItem(REMEMBER_KEY); } catch { /* ignore */ }
         setPassword('');
@@ -248,7 +310,19 @@ export default function HomePage() {
   }
   const [forceOld, setForceOld] = useState('');
 
-  function logout() { clearSession(); setSession(null); setCards([]); }
+  function logout() {
+    activeSessionTokenRef.current = '';
+    cardLoadRequestRef.current += 1;
+    clearSession();
+    setSession(null);
+    setCards([]);
+    setVenueRegEditAccess(false);
+    setVenueUnlockHealth(null);
+    setVenueUnlockStatusLoading(false);
+    setVenueUnlockStatusError('');
+    setUnlocking(false);
+    setUnlockFeedback(null);
+  }
 
   // 🎭 模擬示範版：一鍵以示範身份進入（本地沙盒，唔會掂正式後台）
   function startDemo(roleKey: string) {
@@ -269,6 +343,29 @@ export default function HomePage() {
     else setPwErr(r.error || '修改失敗');
   }
 
+  async function unlockVenueDoor() {
+    if (!session?.token || !venueRegEditAccess || !venueUnlockReady || unlocking) return;
+    if (!confirm('⚠️ 即時遙距開啟預設門鎖，不會建立限時密碼。請先確認現場安全並有人看守。確定發送開鎖指令？')) return;
+
+    setUnlocking(true);
+    setUnlockFeedback(null);
+    try {
+      const r = await api.venueUnlock(session.token);
+      if (!r.ok || !r.data) {
+        setUnlockFeedback({ type: 'error', message: r.error || '遙距開鎖失敗，請先檢查門鎖及網關狀態。' });
+      } else if (r.data.simulated) {
+        setUnlockFeedback({ type: 'success', message: r.data.msg || '示範模式：沒有發送實體開鎖指令。' });
+      } else {
+        const lockLabel = r.data.lockId ? `預設門鎖 #${r.data.lockId}` : '預設門鎖';
+        setUnlockFeedback({ type: 'success', message: `已向${lockLabel}發送即時開鎖指令；TTLock 已確認接收，請留意現場門鎖狀態。` });
+      }
+    } catch {
+      setUnlockFeedback({ type: 'error', message: '連線失敗，未能確認開鎖指令結果；請先檢查門鎖狀態再重試。' });
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
   // 超管：卡片開啟／隱藏（隱藏後只有超管見到）
   const [cardBusy, setCardBusy] = useState('');
   async function toggleCardEnabled(card: CardDef) {
@@ -283,6 +380,23 @@ export default function HomePage() {
 
   const superUser = isSuper(session);
   const hiddenCount = useMemo(() => cards.filter(c => !c.enabled).length, [cards]);
+  const venueUnlockReady = !!venueUnlockHealth
+    && !venueUnlockHealth.ttlockDisabled
+    && !!venueUnlockHealth.ttlockConfigured
+    && !!venueUnlockHealth.lockIdSet;
+  const venueUnlockBlockedReason = venueUnlockStatusLoading
+    ? '正在確認預設門鎖設定…'
+    : venueUnlockStatusError
+    ? venueUnlockStatusError
+    : !venueUnlockHealth
+    ? '未能確認預設門鎖設定，請重新載入主控台。'
+    : venueUnlockHealth.ttlockDisabled
+    ? '目前為模擬模式，不會發送實體開鎖指令'
+    : !venueUnlockHealth.ttlockConfigured
+    ? 'TTLock 帳密未就緒，請管理員完成設定'
+    : !venueUnlockHealth.lockIdSet
+    ? '尚未設定預設門鎖 Lock ID（場地專屬鎖不適用於此按鈕）'
+    : '';
 
   if (!hasDistrict) return null; // DistrictShell 會顯示選區
 
@@ -412,27 +526,29 @@ export default function HomePage() {
             {canDelegate(session) && <button className="admin-btn hero-ghost" onClick={() => router.push(withDistrict('/delegate'))}>🤝 授權／收回</button>}
             {session.isAdmin && <button className="admin-btn hero-ghost" onClick={() => router.push(withDistrict('/plugins'))}>🧩 外掛市集</button>}
             {session.isAdmin && <button className="admin-btn hero-ghost" onClick={() => router.push(withDistrict('/admin'))}>⚙️ 權限/角色</button>}
-            {(session.isAdmin || cards.some(c => c.cardId === 'venueRegs' && c.access === 'edit')) && (
-              <button
-                className="admin-btn hero-ghost"
-                onClick={async () => {
-                  if (!confirm('確定要透過 TTLock 網關遙距一鍵開門？')) return;
-                  try {
-                    const res = await fetch('/api/proxy', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ districtCode, action: 'venueUnlock', token: session.token }),
-                    });
-                    const data = await res.json();
-                    if (data.ok) alert('🔓 已成功發送一鍵開門指令！');
-                    else alert(data.error || '遙距開門失敗（請確認後端 GS 已支援 venueUnlock 及網關在線）');
-                  } catch {
-                    alert('連線失敗，無法發送開門指令。');
-                  }
-                }}
-              >
-                🔓 開門
-              </button>
+            {venueRegEditAccess && (
+              <div className="hero-unlock-control">
+                <button
+                  type="button"
+                  className="admin-btn hero-ghost hero-unlock"
+                  disabled={unlocking || !venueUnlockReady}
+                  title={venueUnlockReady ? '即時遙距開啟 SCIENER_LOCK_ID 預設門鎖' : venueUnlockBlockedReason}
+                  onClick={unlockVenueDoor}
+                >
+                  {unlocking ? '⏳ 正在發送開鎖指令…' : '🔓 一鍵開鎖'}
+                </button>
+                <span className={`hero-unlock-status${venueUnlockReady ? ' ready' : ''}`} role="status">
+                  {venueUnlockReady ? '即時開啟預設門鎖' : venueUnlockBlockedReason}
+                </span>
+                {unlockFeedback && (
+                  <span
+                    className={`hero-unlock-feedback ${unlockFeedback.type === 'success' ? 'ok' : 'error'}`}
+                    role={unlockFeedback.type === 'error' ? 'alert' : 'status'}
+                  >
+                    {unlockFeedback.message}
+                  </span>
+                )}
+              </div>
             )}
             <button className="admin-btn hero-ghost" onClick={() => setShowPw(v => !v)}>🔑 改密碼</button>
             {!isStandalone && (

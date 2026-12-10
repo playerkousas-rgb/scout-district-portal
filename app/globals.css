@@ -40,6 +40,15 @@ a{color:inherit;text-decoration:none;}
 .dash-hero-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
 .admin-btn.hero-ghost{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.45);color:#fff;}
 .admin-btn.hero-ghost:hover{background:#fff;color:var(--p);}
+.hero-unlock-control{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end;}
+.admin-btn.hero-unlock{background:#facc15;border-color:#facc15;color:#422006;font-weight:800;}
+.admin-btn.hero-unlock:hover{background:#fde68a;border-color:#fde68a;color:#422006;}
+.admin-btn.hero-unlock:disabled{opacity:.72;cursor:not-allowed;}
+.hero-unlock-status{max-width:210px;color:#dbeafe;font-size:11px;line-height:1.35;}
+.hero-unlock-status.ready{color:#bbf7d0;}
+.hero-unlock-feedback{flex-basis:100%;max-width:320px;font-size:11px;line-height:1.4;text-align:right;}
+.hero-unlock-feedback.ok{color:#bbf7d0;}
+.hero-unlock-feedback.error{color:#fecaca;}
 .hero-ticker{
   margin-top:16px;display:flex;align-items:stretch;gap:0;border-radius:12px;overflow:hidden;
   cursor:pointer;border:3px solid #facc15;background:#7f1d1d;
@@ -216,6 +225,9 @@ a{color:inherit;text-decoration:none;}
   .shell-head{padding:10px 14px;}.shell-head .top{align-items:flex-start;}.shell-head .brand{font-size:16px;}.shell-head .ctrls{width:100%;}.shell-head select{flex:1;min-width:0;}.shell-nav{gap:10px;margin-top:9px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;}.shell-nav a{white-space:nowrap;}.shell-main{padding:16px 14px;}.shell-foot{padding:18px 14px;}
   .center-bg{padding:12px;min-height:65vh;}.panel{padding:22px 18px;}.page-title{font-size:19px;}.page-sub{margin-bottom:14px;}.grid{grid-template-columns:1fr;gap:12px;}.card{padding:15px;}.card:hover{transform:none;}.admin-btn{padding:8px 10px;font-size:12px;}
   .dash-hero{padding:16px 14px 12px;border-radius:14px;}
+  .dash-hero-actions{justify-content:flex-start;}
+  .hero-unlock-control{width:100%;justify-content:flex-start;}
+  .hero-unlock-feedback{text-align:left;}
   .fps-form-grid,.fps-result-grid{grid-template-columns:1fr;}.fps-static-control .mini-btn{width:100%;}.fps-result-grid{gap:18px;}.fps-qr-frame{max-width:300px;margin:0 auto;}.fps-action-grid{grid-template-columns:1fr;}.fps-action-grid .btn-sm{width:100%;}
   .hero-ticker{flex-wrap:wrap;border-width:2px;}
   .hero-ticker-badge,.hero-ticker-meta{width:100%;justify-content:center;}
