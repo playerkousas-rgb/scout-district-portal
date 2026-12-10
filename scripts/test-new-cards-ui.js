@@ -65,6 +65,44 @@ function renderPage(file, queue, extraStubs = {}) {
   return render(React.createElement(Page));
 }
 
+function renderDashboard(canUnlock, health, opts = {}) {
+  // HomePage hook order: session, cards, unlock permission/status, then normal dashboard state.
+  const queue = Array(36).fill(undefined);
+  queue[0] = {
+    token: 'dashboard-token', email: 'staff@x.org', role: 'STAFF', roleLabel: '職員',
+    level: 4, isAdmin: false, mustChangePassword: false,
+    ...opts.session,
+  };
+  queue[1] = [];
+  queue[2] = canUnlock;
+  queue[3] = health;
+  queue[4] = !!opts.healthLoading;
+  queue[5] = opts.healthError || '';
+  queue[6] = !!opts.unlocking;
+  queue[7] = opts.feedback || null;
+  queue[8] = false;
+  queue[9] = '';
+  const stubs = {
+    '@/lib/useDistrict': {
+      useDistrict: () => ({ district: { name: '測試區' }, hasDistrict: true, withDistrict: value => value, districtCode: 'TEST' }),
+    },
+    '@/lib/session': { loadSession: () => null, saveSession() {}, clearSession() {} },
+    '@/lib/accountRoles': { canManageAccounts: () => false },
+    '@/lib/levels': { canDelegate: () => false, isSuper: () => false, levelLabel: () => '職員', levelOf: () => 4 },
+    '@/lib/cardOrder': {
+      applyCardOrder: cards => cards, clearCardOrder() {}, loadCardOrder: () => ({}),
+      moveInList: list => list, saveCardOrder() {},
+    },
+    '@/lib/demo/session': { enterDemoRole() {} },
+    '@/lib/demo/seed': { DEMO_IDENTITIES: [] },
+    '@/components/CardItem': { __esModule: true, default: () => null },
+    '@/components/PendingTicker': { __esModule: true, default: () => null },
+    '@/components/WeatherDecisionBanner': { __esModule: true, default: () => null },
+    '@/components/NewsTopPanel': { __esModule: true, default: () => null },
+  };
+  return renderPage('app/page.tsx', queue, stubs);
+}
+
 const session = { token: 'tok', email: 'me@x.org', role: 'DDC_ADMIN', level: 2 };
 const cardStub = { '@/lib/cardAccess': { useRequireCard: () => session } };
 
@@ -173,7 +211,7 @@ check('實體密碼：👁 冇加／✏️／🗑 掣，✏️ 先有；兩者�
   assert.ok(pcView.includes('📋 複製'));
 });
 
-// ── 🏛 場地借用：即時一鍵開鎖 ──
+// ── 🏛 主控台 HERO：即時一鍵開鎖 ──
 const venueSession = { token: 'venue-token', email: 'manager@x.org', role: 'DDC_ADMIN', level: 2 };
 const readyHealth = { version: '4.39.0', ttlockConfigured: true, lockIdSet: true, ttlockDisabled: false };
 const readyLockConfig = {
@@ -190,24 +228,48 @@ function renderVenue(access, cfgStatus = readyLockConfig, pageSession = venueSes
   };
   return renderPage('app/venue-regs/page.tsx', queue, stubs);
 }
+const dashboardUnlockReady = renderDashboard(true, readyHealth);
+const dashboardUnlockView = renderDashboard(false, readyHealth);
+const dashboardUnlockNoAdminAccess = renderDashboard(false, readyHealth, {
+  session: { role: 'SYSADMIN', roleLabel: '超級管理員', level: 0, isAdmin: true },
+});
+const dashboardUnlockNoDefaultLock = renderDashboard(true, { ...readyHealth, lockIdSet: false });
+const dashboardUnlockNoCredentials = renderDashboard(true, { ...readyHealth, ttlockConfigured: false });
+const dashboardUnlockSimulation = renderDashboard(true, { ...readyHealth, ttlockDisabled: true });
+const dashboardUnlockChecking = renderDashboard(true, null, { healthLoading: true });
 const venueEditReady = renderVenue('edit');
 const venueViewReady = renderVenue('view');
-const venueStaffEditReady = renderVenue('edit', null, { token: 'staff-token', email: 'staff@x.org', role: 'STAFF', level: 4 });
-const venueEditNoDefaultLock = renderVenue('edit', { ...readyLockConfig, lockId: '', lockIdSet: true, venuesWithLockCount: 1 });
-const venueEditSimulation = renderVenue('edit', { ...readyLockConfig, ttlockDisabled: true });
 
-check('場地：一鍵開鎖只對「✏️」管理權限顯示，非 DDC 職員有 edit 權亦可用', () => {
-  assert.match(venueEditReady, /<button[^>]*>🔓 一鍵開鎖<\/button>/);
-  assert.doesNotMatch(venueViewReady, /<button[^>]*>🔓 一鍵開鎖<\/button>/);
-  assert.match(venueStaffEditReady, /<button[^>]*>🔓 一鍵開鎖<\/button>/);
+check('主控台：非 DDC 職員有 venueReg edit 權可用；view 或僅管理員身份不會顯示按鈕', () => {
+  assert.match(dashboardUnlockReady, /<button[^>]*class="admin-btn hero-ghost hero-unlock"[^>]*>🔓 一鍵開鎖<\/button>/);
+  assert.doesNotMatch(dashboardUnlockView, /🔓 一鍵開鎖/);
+  assert.doesNotMatch(dashboardUnlockNoAdminAccess, /🔓 一鍵開鎖/);
 });
-check('場地：需已設定預設 Lock ID；只有場地專屬鎖時按鈕保持停用並說明原因', () => {
-  assert.match(venueEditNoDefaultLock, /<button[^>]*disabled=""[^>]*>🔓 一鍵開鎖<\/button>/);
-  assert.ok(venueEditNoDefaultLock.includes('場地專屬鎖不適用於此按鈕'));
+check('主控台：一鍵開鎖控制位於 Hero，場地審批頁已移除該控制', () => {
+  const heroStart = dashboardUnlockReady.indexOf('<section class="dash-hero">');
+  const heroEnd = dashboardUnlockReady.indexOf('</section>', heroStart);
+  const buttonAt = dashboardUnlockReady.indexOf('🔓 一鍵開鎖');
+  assert.ok(heroStart >= 0 && buttonAt > heroStart && buttonAt < heroEnd, '開鎖掣必須在 HERO 內');
+  assert.ok(venueEditReady.includes('主控台 Hero'));
+  assert.doesNotMatch(venueEditReady, /🔓 一鍵開鎖/);
+  assert.doesNotMatch(venueViewReady, /🔓 一鍵開鎖/);
 });
-check('場地：ttlockDisabled 模擬模式不得啟用實體開鎖掣', () => {
-  assert.match(venueEditSimulation, /<button[^>]*disabled=""[^>]*>🔓 一鍵開鎖<\/button>/);
-  assert.ok(venueEditSimulation.includes('不會發送實體開鎖指令'));
+check('主控台：缺少預設鎖、TTLock 帳密或模擬模式時，按鈕停用並保留安全提示', () => {
+  [dashboardUnlockNoDefaultLock, dashboardUnlockNoCredentials, dashboardUnlockSimulation, dashboardUnlockChecking].forEach(html => {
+    assert.match(html, /<button[^>]*disabled=""[^>]*>🔓 一鍵開鎖<\/button>/);
+  });
+  assert.ok(dashboardUnlockNoDefaultLock.includes('場地專屬鎖不適用於此按鈕'));
+  assert.ok(dashboardUnlockNoCredentials.includes('TTLock 帳密未就緒'));
+  assert.ok(dashboardUnlockSimulation.includes('不會發送實體開鎖指令'));
+  assert.ok(dashboardUnlockChecking.includes('正在確認預設門鎖設定'));
+});
+check('主控台：使用 typed venueUnlock API 並在開鎖前確認現場安全；權限只從新鮮 venueReg 卡片讀取', () => {
+  const source = fs.readFileSync(path.join(root, 'app/page.tsx'), 'utf8');
+  assert.ok(source.includes('api.venueUnlock(session.token)'));
+  assert.ok(source.includes('現場安全並有人看守'));
+  assert.match(source, /r\.data\.find\(c => c\.cardId === 'venueReg'\)/);
+  assert.doesNotMatch(source, /session\.isAdmin\s*\|\|\s*cards\.some/);
+  assert.doesNotMatch(source, /fetch\('\/api\/proxy'/);
 });
 
 // ── 共通 ──

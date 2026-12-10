@@ -82,7 +82,7 @@ function buildWhatsAppPasscodeUrl(b: VenueBooking): string {
 
 export default function VenueRegsPage() {
   const { session, access } = useRequireCardAccess('venueReg');
-  // 卡片「✏️」代表可批核場地及使用即時開鎖；「👁」只讀，沒有卡片則 hook 會導回主控台。
+  // 卡片「✏️」代表可批核及編輯場地；「👁」只讀，沒有卡片則 hook 會導回主控台。
   const canApprove = access === 'edit';
   // 電子鎖／Teamup 設定仍只供原有 DDC 或以上帳戶管理。
   const hq = canApproveHq(session);
@@ -99,7 +99,6 @@ export default function VenueRegsPage() {
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const [failedBooking, setFailedBooking] = useState<VenueBooking | null>(null);
@@ -529,53 +528,16 @@ export default function VenueRegsPage() {
   const lockCredsOk = cfgStatus ? cfgStatus.clientIdSet && cfgStatus.clientSecretSet && cfgStatus.usernameSet && cfgStatus.passwordSet : !!health?.ttlockConfigured;
   const lockIdOk = cfgStatus ? cfgStatus.lockIdSet : !!health?.lockIdSet;
   const ttlockDisabled = cfgStatus ? cfgStatus.ttlockDisabled : !!health?.ttlockDisabled;
-  // 即時開鎖只向 SCIENER_LOCK_ID 預設鎖發指令；場地專屬鎖只用於借場密碼，不能代替預設鎖。
-  const defaultUnlockLockReady = cfgStatus ? !!String(cfgStatus.lockId || '').trim() : !!health?.lockIdSet;
-  const unlockReady = canApprove && !ttlockDisabled && lockCredsOk && defaultUnlockLockReady;
-  const unlockBlockedReason = ttlockDisabled
-    ? '目前為模擬模式，不會發送實體開鎖指令'
-    : !lockCredsOk
-    ? 'TTLock 帳密未就緒，請管理員完成設定'
-    : !defaultUnlockLockReady
-    ? '尚未設定預設門鎖 Lock ID（場地專屬鎖不適用於此按鈕）'
-    : '';
-
-  async function unlockDoor() {
-    if (!session?.token || !canApprove || !unlockReady || busy) return;
-    const target = cfgStatus?.lockId ? `預設門鎖 #${cfgStatus.lockId}` : '預設門鎖';
-    if (!confirm(`⚠️ 即時遙距開啟${target}，不會建立限時密碼。請先確認現場安全並有人看守。確定發送開鎖指令？`)) return;
-
-    setBusy(true);
-    setUnlocking(true);
-    setError('');
-    setMsg('');
-    try {
-      const r = await api.venueUnlock(session.token);
-      if (!r.ok || !r.data) {
-        setError(r.error || '遙距開鎖失敗，請先檢查門鎖及網關狀態。');
-      } else if (r.data.simulated) {
-        setMsg(r.data.msg || '示範模式：沒有發送實體開鎖指令。');
-      } else {
-        const lockLabel = r.data.lockId ? `預設門鎖 #${r.data.lockId}` : '預設門鎖';
-        setMsg(`已向${lockLabel}發送即時開鎖指令；TTLock 已確認接收，請留意現場門鎖狀態。`);
-      }
-    } catch {
-      setError('連線失敗，未能確認開鎖指令結果；請先檢查門鎖狀態再重試。');
-    } finally {
-      setUnlocking(false);
-      setBusy(false);
-    }
-  }
 
   return (
     <>
       <BackLink />
-      <h1 className="page-title">🏛 場地借用審批・一鍵開鎖</h1>
+      <h1 className="page-title">🏛 場地借用審批</h1>
       <p className="page-sub">
         申請人於 member-portal 填表 → Google Sheet <code>VenueBookings</code> ＋ Teamup「申請中」。
         {canApprove
-          ? ' 卡片有「✏️」管理權限即可一鍵批准製作限時密碼，亦可即時遙距開啟已設定的預設門鎖；開鎖按鈕只會向有場地管理權限人士顯示。'
-          : ' 卡片有「👁」查閱權限只可查看；沒有卡片權限則不會顯示本頁。只有「✏️」場地管理權限可批核、編輯及使用一鍵開鎖。'}
+          ? ' 卡片有「✏️」管理權限即可一鍵批准製作限時密碼及編輯場地；即時開鎖控制已移至主控台 Hero。'
+          : ' 卡片有「👁」查閱權限只可查看；沒有卡片權限則不會顯示本頁。只有「✏️」場地管理權限可批核及編輯。'}
       </p>
 
       {gsNeedsUpgrade && (
@@ -638,7 +600,7 @@ export default function VenueRegsPage() {
       <section className="info-card" style={{ borderLeft: '4px solid #2563eb' }}>
         <div className="section-head">
           <div>
-            <h3>🔌 一鍵開鎖・審批・電子鎖連線狀態</h3>
+            <h3>🔌 電子鎖連線・審批狀態</h3>
             <p>保持現有密碼規則（預設申請人電話頭 4 位）；批核後即時回傳密碼、鎖記錄 ID 及 Teamup 事件 ID。</p>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -677,22 +639,6 @@ export default function VenueRegsPage() {
             <span className={`state ${cfgStatus.sheetHasPasscodeCol && cfgStatus.sheetHasPwdRefCol ? 'on' : ''}`}>
               Sheet 回傳欄：{cfgStatus.sheetHasPasscodeCol && cfgStatus.sheetHasPwdRefCol ? 'passcode + pwdRef 就緒 ✓' : '儲存設定時自動補齊'}
             </span>
-          )}
-          {canApprove && (
-            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="mini-btn primary"
-                disabled={busy || !unlockReady}
-                title={unlockReady ? '即時遙距開啟 SCIENER_LOCK_ID 預設門鎖' : unlockBlockedReason}
-                onClick={unlockDoor}
-              >
-                {unlocking ? '⏳ 正在發送開鎖指令…' : '🔓 一鍵開鎖'}
-              </button>
-              {unlockReady
-                ? <span className="state on">即時開啟預設門鎖</span>
-                : <span className="state off">{unlockBlockedReason || '正在確認門鎖設定'}</span>}
-            </div>
           )}
         </div>
 
