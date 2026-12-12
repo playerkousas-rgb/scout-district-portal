@@ -80,6 +80,7 @@ export default function DebitNoteView({ draft, fpsId, fpsPayload, demo = false }
               <div className="debit-note-payment-copy">
                 <div>Cheque payable to</div>
                 <div>“Scout Association of HK – Shau Kei Wan District”</div>
+                <div lang="zh-Hant">香港童軍總會 - 筲箕灣區</div>
                 <div>Or depositing directly at</div>
                 <div>Bank of Communications (Account Number 382-541-01049964)</div>
                 <div>Or via FPS (FPS ID： <span className="debit-note-fps-id">{fpsId || '—'}</span>)</div>
