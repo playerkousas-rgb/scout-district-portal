@@ -84,12 +84,14 @@ console.log(`Total ${tests} tests passed`);
 
 test('香港日期不會退一天',()=>assert.equal(ctx.warrantDay_('2026-11-14T16:00:00.000Z'),'2026-11-15'));
 test('Date 物件轉香港曆日',()=>assert.equal(ctx.warrantDay_(new Date('2026-11-14T16:00:00.000Z')),'2026-11-15'));
-test('方健文四年並取月底',()=>assert.equal(ctx.warrantExpiry_('2026-11-15','H/DCSL004/2026'),'2030-11-30'));
-test('P 字首兩年並取月底',()=>assert.equal(ctx.warrantExpiry_('2025-10-01','H/PASL147/20256'),'2027-10-31'));
-test('非閏年二月月底',()=>assert.equal(ctx.warrantExpiry_('2024-02-29','H/PASL147/20241'),'2026-02-28'));
-test('閏年二月月底',()=>assert.equal(ctx.warrantExpiry_('2024-02-29','H/ASL147/2024'),'2028-02-29'));
+test('四年期到期日係屆滿前一日',()=>assert.equal(ctx.warrantExpiry_('2026-11-15','H/DCSL004/2026'),'2030-11-14'));
+test('10 月 1 日兩年期到期日係 9 月 30 日',()=>assert.equal(ctx.warrantExpiry_('2026-10-01','H/PAVSL015/20262'),'2028-09-30'));
+test('P 字首兩年並減一日',()=>assert.equal(ctx.warrantExpiry_('2025-10-01','H/PASL147/20256'),'2027-09-30'));
+test('非閏年二月屆滿前一日',()=>assert.equal(ctx.warrantExpiry_('2024-02-29','H/PASL147/20241'),'2026-02-28'));
+test('閏年二月屆滿前一日',()=>assert.equal(ctx.warrantExpiry_('2024-02-29','H/ASL147/2024'),'2028-02-28'));
+test('跨閏年二月屆滿前一日',()=>assert.equal(ctx.warrantExpiry_('2024-03-01','H/ASL147/2024'),'2028-02-29'));
 test('缺委任日期不可猜到期日',()=>assert.equal(ctx.warrantExpiry_('','H/ASL147/2024'),''));
-test('保留明確舊到期日',()=>assert.equal(ctx.warrantRow_({id:'x',number:'H/PASL147/20256',appointmentDate:'2025-10-01',expiryDate:'2027-09-30',status:'collection'}).expiryDate,'2027-09-30'));
+test('保留明確舊到期日',()=>assert.equal(ctx.warrantRow_({id:'x',number:'H/PASL147/20256',appointmentDate:'2025-10-01',expiryDate:'2027-09-29',status:'collection'}).expiryDate,'2027-09-29'));
 test('無效舊到期日要核對，不能覆寫',()=>assert.equal(ctx.warrantRow_({id:'x',number:'H/PASL147/20256',appointmentDate:'2025-10-01',expiryDate:'invalid',status:'collection'}).needsReview,true));
 const formatDate = ctx.Utilities.formatDate;
 ctx.Utilities.formatDate=()=> '2030-11-30';
@@ -115,7 +117,7 @@ test('貼上資料只補空白、不覆蓋舊到期日',()=>{
  assert.equal(sheetRows[1][headers.indexOf('expiryDate')],'2027-09-30');
  assert.equal(sheetRows[1][headers.indexOf('status')],'collection');
  assert.equal(sheetRows[2][headers.indexOf('status')],'completed');
- assert.equal(sheetRows[2][headers.indexOf('expiryDate')],'2030-11-30');
+ assert.equal(sheetRows[2][headers.indexOf('expiryDate')],'2030-11-14');
 });
 test('補齊重跑不改已有欄位',()=>assert.equal(ctx.prepareWarrantRows_('t').data.updated,0));
 sheetRows.push([...sheetRows[1]]);

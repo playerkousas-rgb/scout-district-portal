@@ -210,9 +210,9 @@ check('實體密碼：👁 冇加／✏️／🗑 掣，✏️ 先有；兩者�
 
 // ── 🏛 主控台 HERO：即時一鍵開鎖 ──
 const venueSession = { token: 'venue-token', email: 'manager@x.org', role: 'DDC_ADMIN', level: 2 };
-const readyHealth = { version: '4.39.0', ttlockConfigured: true, lockIdSet: true, ttlockDisabled: false };
+const readyHealth = { version: '4.39.1', ttlockConfigured: true, lockIdSet: true, ttlockDisabled: false };
 const readyLockConfig = {
-  version: '4.39.0', clientIdSet: true, clientSecretSet: true, usernameSet: true, passwordSet: true,
+  version: '4.39.1', clientIdSet: true, clientSecretSet: true, usernameSet: true, passwordSet: true,
   lockId: '170488', lockIdSet: true, ttlockDisabled: false, ttlockReady: true,
   teamupReady: true, sheetHasPasscodeCol: true, sheetHasPwdRefCol: true, pwdMode: 'phone4', venuesWithLockCount: 1,
 };

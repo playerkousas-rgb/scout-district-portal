@@ -1,5 +1,5 @@
 /**
- * 童軍區統一後台 — 管理系統 + 成員系統 共用 Code.gs  v4.39.0
+ * 童軍區統一後台 — 管理系統 + 成員系統 共用 Code.gs  v4.39.1
  * ================================================================
  * 一張 Google Sheet + 一份 Code.gs + 一個 /exec + 一個 API Key。
  *
@@ -387,7 +387,7 @@ function doGet(e) {
   if (action === 'getHealthCheck') {
     return json(ok({
       ok: true,
-      version: '4.39.0',
+      version: '4.39.1',
       feedbackReady: feedbackReady_(),
       dcFeedbackReady: dcFeedbackReady_(),
       troopContactsReady: troopContactsReady_(),
@@ -2115,7 +2115,7 @@ function getVenueLockConfig_(token) {
     return !!String(v.scienerLockId || '').trim();
   });
   return ok({
-    version: '4.39.0',
+    version: '4.39.1',
     clientId: c.clientId || '',
     clientIdSet: !!c.clientId,
     clientSecretSet: !!c.clientSecret,
@@ -9830,10 +9830,11 @@ function warrantDay_(value) {
 function warrantExpiry_(date, number) {
   var day = warrantDay_(date), m = /^H\/([A-Z]+)\d+\/\d{4}\d*$/i.exec(String(number || '').trim());
   if (!day || !m) return '';
-  var year = Number(day.slice(0,4)) + (m[1].toUpperCase().indexOf('P') >= 0 ? 2 : 4);
-  var month = Number(day.slice(5,7));
-  var last = new Date(Date.UTC(year,month,0)).getUTCDate();
-  return year+'-'+('0'+month).slice(-2)+'-'+last;
+  var years = m[1].toUpperCase().indexOf('P') >= 0 ? 2 : 4;
+  var expiry = new Date(Date.UTC(Number(day.slice(0,4)) + years, Number(day.slice(5,7)) - 1, Number(day.slice(8,10))));
+  // 委任期包括委任當日，到期日係屆滿前一日，而唔係屆滿月份嘅月底。
+  expiry.setUTCDate(expiry.getUTCDate() - 1);
+  return expiry.getUTCFullYear()+'-'+('0'+(expiry.getUTCMonth()+1)).slice(-2)+'-'+('0'+expiry.getUTCDate()).slice(-2);
 }
 function warrantRow_(raw) {
   var r = {}; Object.keys(raw).forEach(function(k){r[k] = raw[k];});
