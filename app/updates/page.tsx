@@ -5,6 +5,12 @@ export default function UpdatesPage() {
       <h1 className="page-title">📢 更新 / 下載</h1>
       <p className="page-sub">平台版本與後台程式碼下載。Apps Script 只有在區方完成備份、設定及驗收後才由區方自行部署。</p>
       <div className="info-card">
+        <h3>v4.39.1 — 修正委任書到期日</h3>
+        <p>兩年／四年期滿改為「屆滿前一日」，唔再取當月月底。例如 2026-10-01 加兩年，正確到期日係 2028-09-30。</p>
+        <p>已錯誤存入 Sheet 嘅日期唔會自動覆寫。請喺 Warrants 直接改正，或清空 expiryDate 後喺管理頁補齊。更新完整 Code.gs 並重新部署 Web App，本次唔需要執行 setupSheets()。</p>
+        <a className="btn-sm" href="/downloads/Code.gs.txt" download="Code.gs.txt">下載完整 Code.gs v4.39.1</a>
+      </div>
+      <div className="info-card">
         <h3>v4.38.1 — 委任書日期、到期日及排序</h3>
         <p>姓名、旅團／區、職銜、委任日期、到期日及號碼獨立成欄。日期按香港曆日顯示，預設區職位先、按旅號數值排序，可按到期日排序及旅團篩選。</p>
         <p>職位代碼有 P 為兩年、無 P 為四年，取到期月份最後一日；舊資料明確到期日優先。已過期移出預設待辦及公開名單，但保留管理端歷史。到期當日仍有效。</p>

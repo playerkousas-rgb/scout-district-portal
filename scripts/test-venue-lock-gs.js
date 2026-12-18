@@ -494,7 +494,7 @@ assert.strictEqual(staffApproveProbe.error, '找不到申請',
 
 const h0 = callGet('getHealthCheck');
 assert.strictEqual(h0.ok, true);
-assert.strictEqual(h0.data.version, '4.39.0');
+assert.strictEqual(h0.data.version, '4.39.1');
 assert.strictEqual(h0.data.ttlockConfigured, false);
 assert.strictEqual(h0.data.lockIdSet, false);
 assert.strictEqual(h0.data.feedbackReady, true, 'DistrictFeedback should be ready after setup');

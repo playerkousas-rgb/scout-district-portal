@@ -413,8 +413,9 @@ member-portal 嗰邊要開白名單同畫 QR，改法見 [`docs/member-gs-handsh
 | `scripts/test-key-dates.ts` | 日期文字解析／顯示／ICS 測試（27 項，`node --experimental-strip-types`） |
 | `scripts/test-new-cards-ui.js` | 三張新卡真 TSX 渲染測試：唯讀／可編輯畫面差異（10 項） |
 
-### 委任書登記（GS 4.38.0）
+### 委任書登記（GS 4.38.0／4.39.1）
 `/committee`：電郵 Word 自動入冊、待領取／待頒發、職員登記交收及歷史。
 部署／Gmail 授權／觸發器／正式寄信測試請依 [`docs/warrant-mail-setup.md`](docs/warrant-mail-setup.md)；未授權部署前不會自動處理電郵。
 
 GS 4.38.1：委任書獨立日期／到期日欄、區先旅號排序、旅團篩選及過期排除。更新後執行 `setupSheets()` 補尾欄 `expiryDate`；舊資料貼入欄位次序見上述部署指引的「4.38.1 日期及手動貼入欄位」。
+GS 4.39.1：修正到期算法，兩年／四年期滿改為屆滿前一日，例如 2026-10-01 加兩年到期為 2028-09-30，唔再取當月月底。已錯誤存入 Sheet 嘅日期會保留並需人工改正，唔會自動覆寫。
